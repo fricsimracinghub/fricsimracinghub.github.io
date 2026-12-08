@@ -453,8 +453,8 @@ const SUPABASE_KEY = 'sb_publishable_INdby8QPAKIwS8qFWagfkQ_X-xKiv4K';   // öff
 
 /* Dateinamen im privaten Speicher-Bucket "downloads" */
 const FILES = {
-  hud:  ['FRIC SimRacing HUB.zip', 'VirtualRaceHUB Overlay.zip'],
-  dash: ['VirtualRaceHUBDash.simhubdash']
+  hud:  ['FRIC SimRacing HUB.zip'],
+  dash: ['FRIC SimRacing Dash.simhubdash', 'VirtualRaceHUBDash.simhubdash']
 };
 
 const T = {
@@ -571,7 +571,7 @@ function toForm(){
 async function download(key){
   if (!user || !approved){ toForm(); return; }
   let data = null;
-  for (const name of FILES[key]){          // neuer Name zuerst, sonst die bisherige Datei
+  for (const name of FILES[key]){          // erste vorhandene Datei
     const r = await sb.storage.from('downloads').createSignedUrl(name, 120, { download: true });
     if (!r.error && r.data){ data = r.data; break; }
   }
