@@ -1,5 +1,5 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VirtualRaceHUB Stint-Plan</title><style>body{margin:0;background:#050607;color:#e6edf3;font-family:"Segoe UI",system-ui,sans-serif}#r{max-width:1280px;margin:0 auto;padding:22px 24px 40px}.st-root{--sb:#0b1117;--sbd:#1c2630;--sc:#121a22;--st:#e6edf3;--ss:#8b98a5;--sm:#5d6b78;--sa:#13b6c9;color:var(--st);font-size:14px;user-select:none}
+<title>FRIC SimRacing HUB Stint-Plan</title><style>body{margin:0;background:#050607;color:#e6edf3;font-family:"Segoe UI",system-ui,sans-serif}#r{max-width:1280px;margin:0 auto;padding:22px 24px 40px}.st-root{--sb:#0b1117;--sbd:#1c2630;--sc:#121a22;--st:#e6edf3;--ss:#8b98a5;--sm:#5d6b78;--sa:#ee2c52;color:var(--st);font-size:14px;user-select:none}
 .st-root *{box-sizing:border-box}
 .st-bar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
 .st-bar b{font-size:18px}
@@ -25,7 +25,7 @@
 .src{font-size:11px;color:var(--sm);margin-left:4px}.src.hot{color:var(--sa)}
 .seg{display:inline-flex;background:var(--sb);border:1px solid var(--sbd);border-radius:8px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:transparent;padding:4px 10px;color:var(--ss)}
-.seg button.on{background:var(--sa);color:#001014}
+.seg button.on{background:var(--sa);color:#ffffff}
 .cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
 .drv{padding:6px 0;border-bottom:1px solid var(--sbd);display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .drv:last-of-type{border:0}
@@ -43,7 +43,7 @@ label.dot input{opacity:0;position:absolute;inset:0;width:100%;height:100%;curso
 .st-root .r{text-align:right}.mono{font-family:"Cascadia Code",Consolas,monospace;font-size:13px}
 .stp{color:var(--sm);font-size:12px;margin-top:2px}
 .grip{width:26px;color:var(--sm);cursor:grab}.grip span{cursor:pointer}
-tr.lock td{background:#101a21}
+tr.lock td{background:#1a1013}
 tr.drag{opacity:.4}tr.over td{border-top:2px solid var(--sa)}
 .dbl{font-size:11px;color:var(--ss);background:#1a242d;padding:2px 7px;border-radius:99px;margin-left:6px}
 .na{font-size:11px;color:#f5b84a;margin-left:6px}
@@ -56,9 +56,9 @@ tr.drag{opacity:.4}tr.over td{border-top:2px solid var(--sa)}
 sup{font-size:10px;color:var(--sm);margin-left:2px}
 @media(max-width:1000px){.st-cards,.cols3{grid-template-columns:1fr}.sums{grid-template-columns:1fr}.st-root{overflow-x:auto}}
 </style></head>
-<body><div id="r" class="st-root"></div><script>/* VirtualRaceHUB Stint-Planer – Kern + Oberfläche (wird von Garage und Link-Ansicht genutzt) */
+<body><div id="r" class="st-root"></div><script>/* FRIC SimRacing HUB Stint-Planer – Kern + Oberfläche (wird von Garage und Link-Ansicht genutzt) */
 (function () {
-const PAL = ["#1e9bff", "#9aa0a6", "#e066e0", "#2fbf6a", "#f5b84a", "#ff6b5c", "#8b3dff", "#13b6c9"];
+const PAL = ["#1e9bff", "#9aa0a6", "#e066e0", "#2fbf6a", "#f5b84a", "#ff6b5c", "#8b3dff", "#ee2c52"];
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const p2 = n => String(Math.floor(n)).padStart(2, "0");
