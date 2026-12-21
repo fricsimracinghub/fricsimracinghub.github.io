@@ -160,6 +160,12 @@ dialog::backdrop{background:#000b}
 .locked>header,.locked>main{visibility:hidden}
 #gate{position:fixed;inset:0;display:grid;place-items:center;background:#000;z-index:100;padding:20px}
 #gate form{width:min(360px,100%);display:grid;gap:12px;text-align:center}#gate img{width:100%;margin-bottom:8px}#gate input{text-align:center}
+.ach,.acg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.ach{margin:10px 0 4px;color:var(--mute);font-size:13px;font-weight:600}.ach span{padding:0 6px}
+.acd{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:96px;padding:6px}.acd.out{opacity:.35}.acd.now{border-color:var(--red)}.acn{font-size:13px;font-weight:600;color:var(--mute)}.acd.now .acn{color:var(--red)}.acn span{display:none}
+.ace{background:var(--panel2);border-left:4px solid var(--warn);border-radius:6px;padding:5px 6px;margin-top:4px;font-size:12px;line-height:1.35}.ace.aok{border-color:var(--ok)}.ace.abad{border-color:var(--bad)}.ace.past{opacity:.5}
+.ace a{text-decoration:none;display:block}.ace b,.ace span{display:block;overflow-wrap:anywhere}.ace span{color:var(--mute)}.ace i{font-style:normal;font-weight:700;color:var(--ink)}.ace button{width:100%;font-size:12px;padding:2px 4px;min-height:32px;margin-top:4px}
+.acl{display:flex;gap:6px 16px;flex-wrap:wrap}.acl span{border-left:4px solid var(--warn);padding-left:7px}.acl .aok{border-color:var(--ok)}.acl .abad{border-color:var(--bad)}
+@media(max-width:820px){.ach,.acd.none{display:none}.acg{grid-template-columns:minmax(0,1fr)}.acd{min-height:0}.acn span{display:inline}.ace{font-size:14px}.ace button{min-height:44px;font-size:14px}}
 .upd{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.upd .ud{color:var(--mute);font-size:14px}.upd .ut{color:var(--red);display:block}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -513,7 +519,7 @@ function vDriver(id){const d=D(id);if(!d)return '<div class="empty">Fahrer nicht
  ${d.notes?`<div class="card" style="grid-column:1/-1"><h3>Notizen</h3><p style="white-space:pre-wrap">${esc(d.notes)}</p></div>`:''}
  </div>`}
 
-function vCal(){const m=['months','avail'].includes(vCal.m)?vCal.m:'series';const head=`<div class="row"><h1 style="margin:0">Kalender</h1><div class="sp row">${isTM()?'<button class="p" data-act="editEvent">Event anlegen</button>':''}</div></div><div class="tabs" style="margin-top:10px"><button class="${m==='series'?'on':''}" data-act="calM" data-m="series">Serien & 13 Wochen</button><button class="${m==='months'?'on':''}" data-act="calM" data-m="months">Saison / Monate</button><button class="${m==='avail'?'on':''}" data-act="calM" data-m="avail">Verfügbarkeit</button></div>`;if(m==='series')return head+vSeries();if(m==='avail')return head+availMatrix(upcoming().filter(e=>e.team));
+function vCal(){const m=['months','avail'].includes(vCal.m)?vCal.m:'series';const head=`<div class="row"><h1 style="margin:0">Kalender</h1><div class="sp row">${isTM()?'<button class="p" data-act="editEvent">Event anlegen</button>':''}</div></div><div class="tabs" style="margin-top:10px"><button class="${m==='series'?'on':''}" data-act="calM" data-m="series">Serien & 13 Wochen</button><button class="${m==='months'?'on':''}" data-act="calM" data-m="months">Saison / Monate</button><button class="${m==='avail'?'on':''}" data-act="calM" data-m="avail">Verfügbarkeit</button></div>`;if(m==='series')return head+vSeries();if(m==='avail')return head+availCal()+availMatrix(upcoming().filter(e=>e.team));
  const full=vCalMonths();const cut=full.indexOf('<h2 style="margin-top:26px">Verf');if(m==='months')return head+full.replace(/^<div class="row"><h1[\s\S]*?<\/div><\/div>/,'');return head}
 const SEASON0=new Date(2026,11,15);
 const SERIES_DEFAULT=['VRS GT Sprint Series','IMSA iRacing Series','GT Endurance Series','Global Endurance Tour','Porsche Cup','Ferrari Challenge','LMP2 Prototype Challenge','Formula / F4','Freies Training (Test)'];
@@ -618,9 +624,24 @@ function vWeek(wk){if(!/^\d{4}-W\d{2}$/.test(wk))return '<div class="empty">Woch
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))">${voteBlock(wk,false)}
  <div class="card" style="grid-column:1/-1"><h3>Events & Trainings dieser Woche</h3>${evs.map(evRow).join('')}${ses.map(z=>sessRow(z.e,z.k,z.x,true)).join('')}${!evs.length&&!ses.length?'<p class="mute">Nichts geplant.</p>':''}</div></div>`}
 
+/* Verfügbarkeits-Kalender: Monatsübersicht der Team-Events mit Zu- und Absagen */
+function availSum(e){const c={yes:[],maybe:[],no:[],open:[]};for(const d of active())(c[(e.avail||{})[d.id]]||c.open).push(d.name);
+ const need=crewsOf(e).reduce((n,x)=>n+ +(x.size||e.size||set().size),0);
+ return Object.assign(c,{need,st:c.yes.length>=need?'aok':c.yes.length+c.maybe.length+c.open.length<need?'abad':'awarn'})}
+function availCal(){const evs=eventsSorted().filter(e=>e.team&&e.date),t=today();
+ const ym=vCal.am||(evs.find(e=>(e.end||e.date)>=t)?.date.slice(0,7).replace(/.*/,x=>x<t.slice(0,7)?t.slice(0,7):x)||t.slice(0,7));
+ const [y,mo]=ym.split('-').map(Number),first=new Date(y,mo-1,1),nav=n=>ymd(new Date(y,mo-1+n,1)).slice(0,7);
+ const start=addD(first,-((first.getDay()||7)-1)),weeks=Math.ceil(((first.getDay()||7)-1+new Date(y,mo,0).getDate())/7);
+ const tile=e=>{const a=availSum(e),v=(e.avail||{})[me],l=(k,n)=>a[k].length?n+': '+a[k].join(', '):'';
+  return `<div class="ace ${a.st} ${(e.end||e.date)<t?'past':''}"><a href="#event-${esc(e.id)}" title="${esc([e.name,l('yes','Ja'),l('maybe','Eventuell'),l('no','Nein'),l('open','Offen')].filter(Boolean).join('\n'))}"><b>${esc(e.name)}</b><span>${e.time?esc(e.time)+' · ':''}<i>${a.yes.length}/${a.need}</i> Fahrer</span><span>✓ ${a.yes.length} · ? ${a.maybe.length} · ✕ ${a.no.length} · offen ${a.open.length}</span></a>${me&&D(me)&&(e.end||e.date)>=t?`<button class="s c-${v||'x'}" data-act="cycle" data-ev="${esc(e.id)}" data-d="${esc(me)}">Ich: ${{yes:'Ja',maybe:'Eventuell',no:'Nein'}[v]||'offen'}</button>`:''}</div>`};
+ let n=0;const days=Array.from({length:weeks*7},(_,i)=>{const d=addD(start,i),k=ymd(d),inM=d.getMonth()===mo-1,l=inM?evs.filter(e=>e.date<=k&&(e.end||e.date)>=k):[];n+=l.length;
+  return `<div class="acd ${inM?'':'out'} ${k===t?'now':''} ${l.length?'':'none'}"><div class="acn"><span>${['Mo','Di','Mi','Do','Fr','Sa','So'][i%7]} </span>${d.getDate()}<span>.${pad(d.getMonth()+1)}.</span></div>${l.map(tile).join('')}</div>`}).join('');
+ return `<div class="row" style="margin-top:18px"><h2 style="margin:0">${MONTHS[mo-1]} ${y}</h2><div class="sp row"><button class="s" data-act="calAm" data-m="${nav(-1)}" aria-label="Voriger Monat">←</button><button class="s" data-act="calAm" data-m="${t.slice(0,7)}">Heute</button><button class="s" data-act="calAm" data-m="${nav(1)}" aria-label="Nächster Monat">→</button></div></div>
+ <div class="acal"><div class="ach">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(x=>`<span>${x}</span>`).join('')}</div><div class="acg">${days}</div></div>${n?'':`<p class="mute small">Keine Team-Events in diesem Monat.</p>`}
+ <p class="small mute acl"><span class="aok">genug Zusagen</span><span class="awarn">noch offen</span><span class="abad">nicht mehr genug Fahrer möglich</span></p>`}
 function availMatrix(up){return `<h2 style="margin-top:18px">Verfügbarkeit Team-Events</h2><p class="mute small">Klick auf eine Zelle wechselt Ja → Eventuell → Nein. Fahrer ändern nur die eigene Zeile, der Team Manager alle.</p>
  ${up.length?`<div class="scroll card"><table class="mx"><thead><tr><th class="nm">Fahrer</th>${up.map(e=>`<th class="ev2" title="${esc(e.name)}"><a href="#event-${esc(e.id)}">${fd(e.date)} ${esc(String(e.name).replace(/ by [^·]+/,' ').replace(/ Series\b/,'').replace(/\s+/g,' '))}</a></th>`).join('')}</tr></thead><tbody>${active().map(d=>`<tr><td class="nm">${ddot(d.id)} ${esc(d.name)}</td>${up.map(e=>{const v=(e.avail||{})[d.id];return `<td><button class="cell c-${v||'x'}" data-act="cycle" data-ev="${esc(e.id)}" data-d="${esc(d.id)}" aria-label="${esc(d.name)} ${esc(e.name)}">${v?{yes:'✓',maybe:'?',no:'✕'}[v]:''}</button></td>`}).join('')}</tr>`).join('')}
- <tr><td class="nm mute">Verfügbar</td>${up.map(e=>`<td><b>${Object.values(e.avail||{}).filter(v=>v==='yes').length}</b></td>`).join('')}</tr></tbody></table></div>`:'<div class="empty">Keine kommenden Team-Events.</div>'}`}
+ <tr><td class="nm mute">Verfügbar</td>${up.map(e=>`<td><b>${availSum(e).yes.length}</b></td>`).join('')}</tr></tbody></table></div>`:'<div class="empty">Keine kommenden Team-Events.</div>'}`}
 function vCalMonths(){const yrs=[...new Set(eventsSorted().map(e=>(e.date||'').slice(0,4)).filter(Boolean))];const cur=String(new Date().getFullYear());if(!yrs.includes(cur))yrs.push(cur);yrs.sort();
  const y=vCal.y||(yrs.includes(String(+cur+1))&&new Date().getMonth()===11?String(+cur+1):cur);vCal.y=y;const f=vCal.f||'all';
  const evs=eventsSorted().filter(e=>(e.date||'').startsWith(y)&&(f==='all'||(f==='team'?e.team:e.type===f)));
@@ -1339,6 +1360,7 @@ document.addEventListener('click',async e=>{const go=e.target.closest('[data-go]
  if(act==='dinact'){vDrivers.q.inact=b.checked;return render()}
  if(act==='goCal'){vCal.m='series';location.hash='calendar';setTimeout(()=>document.getElementById('montag')?.scrollIntoView({block:'center'}),80);return}
  if(act==='calM'){vCal.m=a.m;return render()}
+ if(act==='calAm'){vCal.am=a.m;return render()}
  if(act==='calN'){vCal.n=+a.n;return render()}
  if(act==='wsugg'){const k='s'+a.n.replace(/[^a-z0-9]/gi,'').slice(0,24);const ok=await save('weekly/'+a.w,{week:a.w,opts:{[k]:{series:a.n,track:a.t,car:'',by:me||null}}},true);if(ok)toast('Zur Abstimmung hinzugefügt');return}
  if(act==='wopt'){const wk=a.w;const series=val('wSer_'+wk);if(!series)return;const k='o'+rid();const o={series,track:val('wTr_'+wk),car:val('wCar_'+wk),by:me||null};document.activeElement?.blur();const ok=await save('weekly/'+wk,{week:wk,opts:{[k]:o},votes:me?{[me]:k}:{}},true);if(ok)toast('Vorschlag hinzugefügt, deine Stimme ist gesetzt');return}
