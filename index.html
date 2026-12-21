@@ -626,41 +626,12 @@ function vWeek(wk){if(!/^\d{4}-W\d{2}$/.test(wk))return '<div class="empty">Woch
 
 /* Specials mit GT3 oder Porsche Cup sind immer Team-Events. Andere team-fähige Events erst, wenn ein aktiver Fahrer Ja sagt (oder ein Lineup existiert) */
 const teamAlways=e=>e.type==='special'&&/GT3|Porsche Cup|P-?Cup/i.test(e.cls||'');
+/* Team möglich: Haken im Event, sonst nach Name (Endurance-Serien und lange Specials) */
+const canTeam=e=>e.teamOk??/Endurance|Thruxton|\b1000\b|Grand Prix of Ohio/i.test(e.name||'');
 const teamYes=e=>active().some(d=>(e.avail||{})[d.id]==='yes')||evLineup(e).length>0;
-function markTeams(){for(const e of Object.values(S.events)){if(e.auto){e.team=false;e.auto=false}if(!e.team&&teamAlways(e))e.team=true;else if(e.teamOk&&!e.team&&teamYes(e)){e.team=true;e.auto=true}}}
-/* Termine Season 1: goodfellassimracing.nl, nicht offiziell bestätigt. Specials: iRacing 2027 Special Events Poster */
-const PACK=(()=>{const L=[];const day=(s,n)=>ymd(addD(pd(s),n));
- const ser=(k,name,start,step,hours,size,time,cls,slots,tracks)=>tracks.forEach((track,i)=>{const date=day(start,i*step);L.push({id:'s127-'+k+'-'+date,type:'race',name:name+' · '+track,date,end:day(date,1),hours,track,cls,size,time,league:name,notes:'Quelle: goodfellassimracing.nl (2027 S1 Plan, nicht offiziell bestätigt). Startzeiten (Wien): '+slots})});
- ser('ges','GT Endurance Series by Simucube','2026-12-26',7,3,2,'20:00','GT3','Sa 10:00, Sa 20:00, So 18:00',['Road America','Paul Ricard','Watkins Glen (Boot)','Nürburgring GP','Daytona Road Course','Silverstone','Spa-Francorchamps','St. Petersburg','Red Bull Ring','Mount Panorama (Bathurst)','Le Mans (24 Heures)']);
- ser('get','Global Endurance Tour','2026-12-26',14,6,3,'19:00','GTP, LMP2, GT3','Sa 08:00, Sa 19:00, So 15:00',['Paul Ricard','Canadian Tire Motorsport Park','Aragón (Outer)','Imola','Interlagos','Spa-Francorchamps']);
- ser('imsa','IMSA Endurance Series','2027-01-02',14,2.67,2,'19:00','GTP, LMP2, GT3','Sa 03:00, Sa 08:00, Sa 19:00, So 15:00',['Motegi','Daytona Road Course','Hockenheim','Mugello','Road America']);
- for(const [k,name,date,end,hours,track,cls] of [
-  ['daytona-24','Daytona 24','2027-01-22','2027-01-24',24,'Daytona International Speedway','GTP, LMP2, GT3'],
-  ['bathurst-12','Bathurst 12','2027-02-26','2027-02-28',12,'Mount Panorama Circuit','GT3, GT4'],
-  ['sebring-12','Sebring 12','2027-03-26','2027-03-28',12,'Sebring International Raceway','GTP, LMP2, GT3'],
-  ['1989-grand-prix-of-ohio','1989 Grand Prix of Ohio','2027-04-09','2027-04-10',null,'WeatherTech Raceway Laguna Seca','Nissan GTP, Audi 90'],
-  ['texas-8-hour','Texas 8 Hour','2027-04-30','2027-05-02',8,'Circuit of the Americas','GT3'],
-  ['nurburgring-24h','Nürburgring 24h','2027-05-07','2027-05-09',24,'Nürburgring Gesamtstrecke 24h','GT3, Porsche Cup, GT4, TCR'],
-  ['4-hours-at-thruxton','4 Hours at Thruxton','2027-06-04','2027-06-06',4,'Thruxton Circuit','TCR'],
-  ['watkins-glen-6-hour','Watkins Glen 6 Hour','2027-06-18','2027-06-20',6,'Watkins Glen International','GTP, LMP2, GT3'],
-  ['spa-24','Spa 24','2027-07-09','2027-07-11',24,'Circuit de Spa-Francorchamps','GT3'],
-  ['6-hours-of-road-america','6 Hours of Road America','2027-07-30','2027-08-01',6,'Road America','GTP, LMP2, GT3'],
-  ['hungaroring-1000km','Hungaroring 1000km','2027-08-13','2027-08-14',null,'Algarve International Circuit (laut Poster)','HPD, GT1, GT2'],
-  ['suzuka-1000km','Suzuka 1000km','2027-08-27','2027-08-29',6,'Suzuka Circuit','GT3'],
-  ['silverstone-24-hour','Silverstone 24 Hour','2027-09-17','2027-09-19',24,'Silverstone','GT3, GT4'],
-  ['petit-le-mans','Petit Le Mans','2027-10-01','2027-10-03',10,'Michelin Raceway Road Atlanta','GTP, LMP2, GT3'],
-  ['bathurst-1000','Bathurst 1000','2027-10-15','2027-10-17',6,'Mount Panorama Circuit','Supercars'],
-  ['creventic-992-endurance-cup','Creventic 992 Endurance Cup','2027-11-26','2027-11-28',null,'Circuit de Spa-Francorchamps','Porsche Cup 992.2']
- ])L.push({id:'se27-'+k,type:'special',name,date,end,hours,track,cls,size:4,notes:'Quelle: iRacing 2027 Special Events Poster'});
- return L})();
-const packMissing=()=>loaded.events?PACK.filter(p=>p.end>=today()&&!S.events[p.id]&&!Object.values(S.events).some(e=>e.name===p.name&&e.date===p.date)):[];
-let packBusy=false;
-async function packImport(){if(packBusy||!isTM())return;packBusy=true;const L=packMissing();let n=0;
- for(const p of L){if(S.events[p.id])continue;toast(`Importiere ${n+1} / ${L.length}…`);if(!await save('events/'+p.id,Object.assign({},p,{team:teamAlways(p),teamOk:true,avail:{},lineup:[],stints:[],checklist:{},sessions:{}})))break;n++}
- packBusy=false;render();toast(n===L.length?n+' Events importiert':n+' von '+L.length+' importiert, bitte nochmal klicken')}
-function interestList(){const L=upcoming().filter(e=>e.teamOk&&!e.team),miss=isTM()?packMissing().length:0,n=vCal.all?L.length:8;if(!L.length&&!miss)return '';
- return `<div class="card" style="margin-top:18px"><h3>Wer hat Interesse?${L.length?' '+chip(L.length):''}</h3><p class="small mute" style="margin-top:0">Sagt ein Fahrer Ja, wird daraus ein Team-Event und es erscheint im Kalender. Specials mit GT3 oder Porsche Cup sind immer Team-Events.</p>
- ${miss?`<button class="p" data-act="packImport" style="margin-bottom:8px">${miss} team-fähige Events importieren</button>`:''}
+function markTeams(){for(const e of Object.values(S.events)){if(e.auto){e.team=false;e.auto=false}if(!e.team&&teamAlways(e))e.team=true;else if(!e.team&&canTeam(e)&&teamYes(e)){e.team=true;e.auto=true}}}
+function interestList(){const L=upcoming().filter(e=>!e.team&&canTeam(e)),n=vCal.all?L.length:8;if(!L.length)return '';
+ return `<div class="card" style="margin-top:18px"><h3>Wer hat Interesse? ${chip(L.length)}</h3><p class="small mute" style="margin-top:0">Sagt ein Fahrer Ja, wird daraus ein Team-Event und es erscheint im Kalender. Specials mit GT3 oder Porsche Cup sind immer Team-Events.</p>
  ${L.slice(0,n).map(e=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><a href="#event-${esc(e.id)}" style="flex:1"><b>${fd(e.date)}</b> ${esc(e.name)}<div class="small mute">${[e.hours?String(e.hours).replace('.',',')+' h':'',e.cls].filter(Boolean).map(esc).join(' · ')}</div></a>${me&&D(me)?availBtns(e,me):''}</div>`).join('')}
  ${L.length>8?`<button class="s" data-act="calAll" style="margin-top:10px">${vCal.all?'Weniger zeigen':'Alle '+L.length+' zeigen'}</button>`:''}</div>`}
 /* Verfügbarkeits-Kalender: Monatsübersicht der Team-Events mit Zu- und Absagen */
@@ -1223,7 +1194,7 @@ function dlgDriver(id){const d=id?D(id):{roles:['Driver'],color:PALETTE[Object.k
 function dlgEvent(id){const e=id?S.events[id]:{type:'special',team:true,date:today()};
  openDlg(id?'Event bearbeiten':'Neues Event',`<div id="pz" class="paste" tabindex="0" role="button" aria-label="Screenshot einfügen" style="margin-bottom:10px"><b>Screenshot einfügen (Strg/Cmd + V)</b> oder klicken<br><span class="small">Event-Poster, iRacing-Eventseite, Liga-Ausschreibung. Die Seite füllt die Felder aus, du prüfst sie.</span><input type="file" id="pf" accept="image/*" hidden><div id="pimg"></div></div>
  <div><label for="eN">Name</label><input id="eN" value="${esc(e.name||'')}" placeholder="Nürburgring 24h"></div>
- <div class="f2"><div><label for="eT">Typ</label><select id="eT">${Object.entries(TYPES).map(([k,t])=>`<option value="${k}" ${e.type===k?'selected':''}>${t}</option>`).join('')}</select></div><div><label>&nbsp;</label><div class="checks"><label><input type="checkbox" id="eTeam" ${e.team&&!e.auto?'checked':''}>Team nimmt teil</label><label><input type="checkbox" id="eTeamOk" ${e.teamOk?'checked':''}>Team möglich (wird Team-Event, sobald ein Fahrer Ja sagt)</label></div></div>
+ <div class="f2"><div><label for="eT">Typ</label><select id="eT">${Object.entries(TYPES).map(([k,t])=>`<option value="${k}" ${e.type===k?'selected':''}>${t}</option>`).join('')}</select></div><div><label>&nbsp;</label><div class="checks"><label><input type="checkbox" id="eTeam" ${e.team&&!e.auto?'checked':''}>Team nimmt teil</label><label><input type="checkbox" id="eTeamOk" ${canTeam(e)?'checked':''}>Team möglich (wird Team-Event, sobald ein Fahrer Ja sagt)</label></div></div>
  <div><label for="eD">Start</label><input id="eD" type="date" value="${esc(e.date||'')}"></div><div><label for="eE">Ende</label><input id="eE" type="date" value="${esc(e.end||'')}"></div><div><label for="eTi">Startzeit Rennen</label><input id="eTi" type="time" value="${esc(e.time||'')}"></div><div><label for="eSim">Sim-Startzeit (Tageszeit im Sim)</label><input id="eSim" type="time" value="${esc(e.simTime||'')}"></div><div><label for="eH">Dauer (h)</label><input id="eH" type="number" step="0.5" value="${esc(e.hours||'')}"></div>
  <div><label for="eTr">Strecke</label><input id="eTr" value="${esc(e.track||'')}"></div><div><label for="eC">Klassen</label><input id="eC" value="${esc(e.cls||'')}" placeholder="GT3, GT4"></div>
  <div><label for="eCar">Auto (Lineup 1)</label><input id="eCar" value="${esc(e.car||'')}" list="carList"></div><div><label for="eSet">Setup</label><input id="eSet" value="${esc(e.setup||'')}" placeholder="VRS / eigenes"></div>
@@ -1399,7 +1370,6 @@ document.addEventListener('click',async e=>{const go=e.target.closest('[data-go]
  if(act==='dinact'){vDrivers.q.inact=b.checked;return render()}
  if(act==='goCal'){vCal.m='series';location.hash='calendar';setTimeout(()=>document.getElementById('montag')?.scrollIntoView({block:'center'}),80);return}
  if(act==='calM'){vCal.m=a.m;return render()}
- if(act==='packImport')return packImport();
  if(act==='calAll'){vCal.all=!vCal.all;return render()}
  if(act==='calAm'){vCal.am=a.m;return render()}
  if(act==='calN'){vCal.n=+a.n;return render()}
