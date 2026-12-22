@@ -428,7 +428,7 @@ function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
   <div class="stat"><b>${lnum(d.use,2)}</b><span>Liter pro Runde</span></div><div class="stat"><b style="color:${col}">${lnum(left)}</b><span>Runden reicht es noch</span></div>
   <div class="stat"><b>${d.lap>0?d.lap:'–'}</b><span>Runde</span></div><div class="stat"><b>${d.pos>0?'P'+d.pos:'–'}</b><span>Position</span></div></div>
   ${x.laps.length?`<table style="margin-top:10px"><thead><tr><th>Runde</th><th class="n">Zeit</th><th class="n">Liter</th></tr></thead><tbody>${x.laps.map(l=>`<tr><td>${l.lap}</td><td class="n">${ltime(l.lap_time)}</td><td class="n">${lnum(l.fuel_used,2)}</td></tr>`).join('')}</tbody></table>`:''}</div>`};
- return `<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Live</h2><span class="mute small">${on.length} im Auto · vorerst nur für dich sichtbar</span><a class="sp" href="logger/FRIC-SimRacing-HUB-Logger.exe" download="FRIC SimRacing HUB Logger.exe"><button type="button" class="p">Logger herunterladen</button></a></div>
+ return `<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Live</h2><span class="mute small">${on.length} im Auto</span><a class="sp" href="logger/FRIC-SimRacing-HUB-Logger.exe" download="FRIC SimRacing HUB Logger.exe"><button type="button" class="p">Logger herunterladen</button></a></div>
  ${on.length?`<div class="grid g3">${on.map(card).join('')}</div>`:'<div class="card mute">Gerade sitzt niemand im Auto.</div>'}
  ${off.length?`<div class="card mute small" style="margin-top:14px">Zuletzt gefahren: ${off.map(x=>esc(x.name)+' – '+new Date(x.at).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' Uhr').join(' · ')}</div>`:''}`}
 
