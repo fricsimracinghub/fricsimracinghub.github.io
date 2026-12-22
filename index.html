@@ -155,6 +155,7 @@ dialog::backdrop{background:#000b}
 .tabs button.on{background:#fff;color:#000}
 .stcar{width:100%}.stcar td{vertical-align:middle}.stcar small{display:block;color:var(--mute);font-size:12px}.stcar td b{white-space:nowrap}.stcar td:first-child b{white-space:normal}.stw{display:inline-flex;align-items:center;gap:7px;margin-right:10px;white-space:nowrap}.strow .stl{white-space:normal;flex:1;color:var(--ink)}
 @media(max-width:700px){.stcar thead{display:none}.stcar tr{display:grid;grid-template-columns:1fr auto;padding:8px 0;border-bottom:1px solid var(--line)}.stcar td{border:0;padding:4px 0}.stcar td[data-l]{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center}.stcar td[data-l]:before{content:attr(data-l);color:var(--mute);width:84px;flex:none}.stcar td[data-l] b{margin-left:auto}}
+.newver{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:var(--panel2);border:1px solid var(--red);box-shadow:0 8px 30px #000a;white-space:nowrap}.newver[hidden]{display:none}
 .strow{gap:12px}.strow b{min-width:0;overflow-wrap:anywhere}.strow span{flex:none}
 .sstrip button{min-width:58px;font-variant-numeric:tabular-nums}@media(max-width:700px){.sstrip{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}.sstrip button{flex:none}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.cd b{font-size:32px}}
@@ -209,6 +210,7 @@ td:has(>.dot),td:has(>.nbx){white-space:nowrap}.row>.dot+a,.row>.dot+span,.row>.
 <main id="view"><div class="empty">Lade Teamdaten…</div></main>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast"></div>
+<div class="newver" id="newver" role="status" hidden><span>Neue Version verfügbar.</span><button type="button" class="p">Neu laden</button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -411,6 +413,17 @@ function render(){if($('#dlg').open){pending=true;}const a=document.activeElemen
 document.addEventListener('toggle',e=>{const d=e.target;if(d.classList?.contains('prep')){vEvent.open=vEvent.open||{};vEvent.open[d.dataset.sec]=d.open}},true);
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending)render()},50));
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
+/* Neue Version: GitHub Pages lässt den Browser die Seite 10 min aus dem Cache zeigen. Darum Last-Modified der geladenen Seite mit dem Server vergleichen.
+   Beim Öffnen und beim Zurückkehren in den Tab wird automatisch neu geladen, sonst (oder wenn schon etwas getippt wurde) erscheint nur der Hinweis. */
+(()=>{const mine=Date.parse(document.lastModified),bar=$('#newver');let typed=false,last=0;
+ document.addEventListener('input',e=>{if(e.target.id!=='meSel')typed=true},true);
+ bar.querySelector('button').onclick=()=>location.reload();
+ const check=async auto=>{if(document.hidden||Date.now()-last<20000)return;last=Date.now();try{
+  const r=await fetch(location.pathname,{method:'HEAD',cache:'no-store'});const lm=r.ok&&r.headers.get('last-modified'),srv=Date.parse(lm||'');
+  if(!srv||!mine||srv-mine<2000||((srv-mine)%9e5===0&&srv-mine<=504e5))return; /* genau n × 15 min = nur Zeitzone */
+  if(auto&&!typed&&!$('#dlg').open&&sessionStorage.getItem('fric.ver')!==lm){sessionStorage.setItem('fric.ver',lm);return location.reload()}
+  bar.hidden=false}catch(_){}};
+ check(true);document.addEventListener('visibilitychange',()=>check(true));setInterval(()=>check(false),180000)})();
 
 /* ---------- Live (Logger). Der Server liefert nur freigeschalteten Zugängen etwas, sonst null ---------- */
 let LIVE=null;
@@ -1187,7 +1200,7 @@ function teamStatTable(){const TR=tfRanks();const rows=active().map(d=>{const x=
  <b>Ø Rang = (1/n) · Σ Rang_t</b><br><span class="mute">Rang_t = Platz des Fahrers im Trainings-File t (bester Run je Fahrer, schnellster = 1), n = Anzahl Files, in denen er gefahren ist. Kleiner ist besser. Ein File mit 2 Fahrern zählt gleich viel wie eines mit 10.</span><br>
  <b>Δ Platz = Ø Rang_Split − Ø Ziel</b><br><span class="mute">Ø Rang_Split = erwarteter Platz im Split (heute: Ø Startplatz aus den monatlichen iRacing-Scorecards; mit iRacing-API: Rang nach iRating im Split). Ø Ziel = Ø Zielplatz. Gewichtet mit Starts je Monat. Positiv = im Rennen besser als erwartet.</span><br><span class="mute">Rennstarts = Garage61-Events vom Typ „Race“ in dieser iRacing-Saison mit dem Fahrer, ohne Offline/AI. Sim-Zeit = Zeit auf der Strecke (alle Sessions, ohne Garage/Menü).</span></div></div>`}
 /* ---------- Statistik (Garage61, Dokument _statistik) ---------- */
-let statP='season';
+let statP='season';try{statP=sessionStorage.getItem('fric.statp')||statP}catch(_){}
 /* Saisons in g61/_seasons: drivers[id][Saison]={h,r,l,c,car,track,ir,cars:{Auto:Stunden}}, team[Saison]={cars,tracks (Top 3), low (3 am wenigsten gefahrene Strecken)}. Die laufende Saison kommt aus _statistik
    und wird beim Öffnen durch einen Team Manager einmal pro Datenstand mitgesichert, damit sie nach dem Saisonwechsel als Filter erhalten bleibt. */
 const skShort=k=>k.slice(2);
@@ -1201,7 +1214,7 @@ function statKeep(doc,rows,topC,topT){const old=S.g61?._seasons;if(!old||!isTM()
 const statLow=l=>l.slice(3).filter(x=>x[1]>=.05).reverse().slice(0,3);
 let statCars=false;
 document.addEventListener('click',e=>{if(e.target.closest('[data-statcars]')){statCars=!statCars;render()}});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-statp]');if(!b)return;statP=b.dataset.statp;render();document.querySelector('.sstrip .on')?.scrollIntoView({block:'nearest',inline:'center'})});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-statp]');if(!b)return;statP=b.dataset.statp;try{sessionStorage.setItem('fric.statp',statP)}catch(_){}render();document.querySelector('.sstrip .on')?.scrollIntoView({block:'nearest',inline:'center'})});
 function vStats(){const doc=S.g61?._statistik;const keys=doc?statKeys(doc):[],cur=keys[0];const pastK=/^\d{4}S\d$/.test(statP)?statP:null;
  const head=`<div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 class="tsh">Team-Statistik</h2><div class="tabs sp" style="margin:0">${[['year','Jahr'],['all','Gesamt']].map(([k,t])=>`<button type="button" data-statp="${k}" class="${statP===k?'on':''}">${t}</button>`).join('')}</div></div>${keys.length?`<div class="tabs sstrip" aria-label="iRacing Saison">${keys.map(k=>{const v=k===cur?'season':k;return `<button type="button" data-statp="${v}" class="${statP===v?'on':''}" title="iRacing Saison ${k.replace('S',' S')}${k===cur?' (läuft)':''}">${skShort(k)}</button>`}).join('')}</div>`:''}`;
  if(!doc)return head+'<div class="empty">Noch keine Daten. Sie werden jeden Morgen aus Garage61 geholt.</div>';
