@@ -246,6 +246,7 @@ return{
  codes:{get:id=>fresh[id]||'',has:id=>access.includes(id),
   make:async id=>{fresh[id]=await rpc('team_code',{p_driver:id,p_make:true});await refresh()},
   drop:async id=>{await rpc('team_code',{p_driver:id,p_make:false});delete fresh[id];await refresh()}},
+ live:()=>rpc('live_read'),
  has:k=>k in FILES,
  download:async k=>{if(!FILES[k])return false;const r=await sb.storage.from('downloads').createSignedUrl(FILES[k],120,{download:true});if(r.error)return false;location.href=r.data.signedUrl;return true},
  logout:async()=>{try{await rpc('team_logout')}catch(_){}location.hash='';location.reload()}};
@@ -393,21 +394,43 @@ const sofIR=a=>a.length?Math.round(-B_SOF*Math.log(a.reduce((s,x)=>s+Math.exp(-x
 function voteState(app){const el=active();const vs=el.map(d=>S.votes[app.id+'__'+d.id]?.v||null);const yes=vs.filter(v=>v==='yes').length,no=vs.filter(v=>v==='no').length;const q=set().quorum;const pct=el.length?yes/el.length*100:0;const avgOk=app.avg!=null&&app.avg<=(app.threshold||set().threshold);return{el,yes,no,open:el.length-yes-no,pct,need:Math.ceil(el.length*q/100),pass:pct>=q,avgOk}}
 
 /* ---------- nav / routing ---------- */
-const VIEWS=[['dashboard','Dashboard'],['news','News'],['me','Mein Cockpit'],['drivers','Fahrer'],['calendar','Kalender'],['training','5L / 10L Training'],['fuel','Fuel Calculator'],['scorecards','Scorecards'],['statistik','Statistik'],['weekly','Wochen-Leaderboard'],['recruiting','Bewerbungen'],['team','Team & Rollen']];
+const VIEWS=[['dashboard','Dashboard'],['news','News'],['me','Mein Cockpit'],['drivers','Fahrer'],['calendar','Kalender'],['training','5L / 10L Training'],['fuel','Fuel Calculator'],['scorecards','Scorecards'],['statistik','Statistik'],['live','Live'],['weekly','Wochen-Leaderboard'],['recruiting','Bewerbungen'],['team','Team & Rollen']];
 const NAV_HIDE=['drivers','fuel','weekly','news'];
 function route(){const h=location.hash.slice(1)||'dashboard';return h}
 function renderNav(){const r=route().split('-')[0];const page=['downloads','updates'].includes(r);$('#nav').hidden=page;
-$('#main').innerHTML=[['dashboard','Team Manager',!page],['downloads','Downloads',r==='downloads'],['updates','Updates',r==='updates']].map(([k,t,on])=>`<a href="#${k}" class="${on?'on':''}">${t}</a>`).join('')+'<a href="https://discord.gg/ZNRrKz9ujc" target="_blank" rel="noopener">Discord ↗</a>';$('#nav').innerHTML=VIEWS.filter(v=>!NAV_HIDE.includes(v[0])&&(v[0]!=='team'||isTM())).map(([k,t])=>`<a href="#${k}" class="${r===k||(r==='driver'&&k==='drivers')||((r==='event'||r==='week')&&k==='calendar')?'on':''}">${t}</a>`).join('')}
+$('#main').innerHTML=[['dashboard','Team Manager',!page],['downloads','Downloads',r==='downloads'],['updates','Updates',r==='updates']].map(([k,t,on])=>`<a href="#${k}" class="${on?'on':''}">${t}</a>`).join('')+'<a href="https://discord.gg/ZNRrKz9ujc" target="_blank" rel="noopener">Discord ↗</a>';$('#nav').innerHTML=VIEWS.filter(v=>!NAV_HIDE.includes(v[0])&&(v[0]!=='live'||LIVE)&&(v[0]!=='team'||isTM())).map(([k,t])=>`<a href="#${k}" class="${r===k||(r==='driver'&&k==='drivers')||((r==='event'||r==='week')&&k==='calendar')?'on':''}">${t}</a>`).join('')}
 function renderMeSel(){const s=$('#meSel');const tm=isTM();s.hidden=!tm;$('#meLbl').textContent=tm?(me&&me!==realMe?'Ansicht als':'Ich bin'):'Angemeldet als';$('#meName').textContent=tm?'':(realMe?dname(realMe):'– noch nicht freigegeben –');if(!tm)return;const opts=['<option value="">– auswählen –</option>'].concat(allDrivers().map(d=>`<option value="${esc(d.id)}" ${d.id===me?'selected':''}>${esc(dname(d.id))}</option>`));s.innerHTML=opts.join('')}
 $('#meSel').addEventListener('change',async e=>{me=e.target.value||null;try{localStorage.setItem('fric.me',me||'')}catch(_){}
  render()});
 let pending=false;
 function render(){if($('#dlg').open){pending=true;}const a=document.activeElement;if(a&&!$('#dlg').open&&$('#view').contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!/checkbox|radio|button|submit/.test(a.type)))){pending=true;return}pending=false;markTeams();renderNav();renderMeSel();const r=route();const [k,...rest]=r.split('-');const id=rest.join('-');
- const fn={downloads:vDown,updates:vUpd,week:()=>vWeek(id),dashboard:vDash,news:vDash,me:vMe,drivers:vDrivers,driver:()=>vDriver(id),calendar:vCal,event:()=>vEvent(id),training:vTraining,fuel:vFuel,weekly:vWeekly,scorecards:vCards,statistik:vStats,recruiting:vRecruit,team:vTeam}[k]||vDash;
+ const fn={downloads:vDown,updates:vUpd,week:()=>vWeek(id),dashboard:vDash,news:vDash,me:vMe,drivers:vDrivers,driver:()=>vDriver(id),calendar:vCal,event:()=>vEvent(id),training:vTraining,fuel:vFuel,weekly:vWeekly,scorecards:vCards,statistik:vStats,live:vLive,recruiting:vRecruit,team:vTeam}[k]||vDash;
  $('#view').innerHTML=fn();}
 document.addEventListener('toggle',e=>{const d=e.target;if(d.classList?.contains('prep')){vEvent.open=vEvent.open||{};vEvent.open[d.dataset.sec]=d.open}},true);
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending)render()},50));
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
+
+/* ---------- Live (Logger). Der Server liefert nur freigeschalteten Zugängen etwas, sonst null ---------- */
+let LIVE=null;
+async function liveTick(){try{if(!window.FRIC||document.hidden||document.body.classList.contains('locked'))return;
+ if(LIVE&&route()!=='live')return;const r=await window.FRIC.live();if(!r)return;const first=!LIVE;LIVE=r;
+ if(first)render();else if(route()==='live')$('#view').innerHTML=vLive()}catch(e){console.error(e)}}
+setInterval(liveTick,5000);
+const lnum=(v,n=1)=>v==null?'–':Number(v).toLocaleString('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n});
+const ltime=s=>s?Math.floor(s/60)+':'+(s%60).toFixed(3).padStart(6,'0'):'–';
+function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
+ const on=LIVE.filter(x=>x.age<=20),off=LIVE.filter(x=>x.age>20);
+ const card=x=>{const d=x.data,left=d.use?d.fuel/d.use:null,col=left==null?'var(--mute)':left<3?'var(--bad)':left<8?'var(--warn)':'var(--ok)';
+  return `<div class="card"><div class="row" style="align-items:flex-start"><div><h3 style="margin:0">${esc(x.name)}</h3><div class="small mute">${esc(d.car)}<br>${esc(d.track)}</div></div><span class="sp small" style="color:var(--ok)">● vor ${Math.max(0,x.age)} s</span></div>
+  <div style="margin:10px 0 6px"><b style="font-size:52px;font-weight:900;line-height:1">${lnum(d.fuel)}</b> <span class="mute">Liter im Tank</span></div>
+  <div class="bar"><i style="width:${Math.min(100,Math.max(0,(d.pct||0)*100))}%;background:${col}"></i></div>
+  <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
+  <div class="stat"><b>${lnum(d.use,2)}</b><span>Liter pro Runde</span></div><div class="stat"><b style="color:${col}">${lnum(left)}</b><span>Runden reicht es noch</span></div>
+  <div class="stat"><b>${d.lap>0?d.lap:'–'}</b><span>Runde</span></div><div class="stat"><b>${d.pos>0?'P'+d.pos:'–'}</b><span>Position</span></div></div>
+  ${x.laps.length?`<table style="margin-top:10px"><thead><tr><th>Runde</th><th class="n">Zeit</th><th class="n">Liter</th></tr></thead><tbody>${x.laps.map(l=>`<tr><td>${l.lap}</td><td class="n">${ltime(l.lap_time)}</td><td class="n">${lnum(l.fuel_used,2)}</td></tr>`).join('')}</tbody></table>`:''}</div>`};
+ return `<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Live</h2><span class="mute small">${on.length} im Auto · vorerst nur für dich sichtbar</span><a class="sp" href="logger/FRIC-SimRacing-HUB-Logger.exe" download="FRIC SimRacing HUB Logger.exe"><button type="button" class="p">Logger herunterladen</button></a></div>
+ ${on.length?`<div class="grid g3">${on.map(card).join('')}</div>`:'<div class="card mute">Gerade sitzt niemand im Auto.</div>'}
+ ${off.length?`<div class="card mute small" style="margin-top:14px">Zuletzt gefahren: ${off.map(x=>esc(x.name)+' – '+new Date(x.at).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' Uhr').join(' · ')}</div>`:''}`}
 
 /* ---------- views ---------- */
 function countdown(e){const st=pd(e.date);if(e.time){const [h,m]=e.time.split(':');st.setHours(+h,+m)}const ms=st-new Date();if(ms<0)return '<div class="cd"><div><b>LIVE</b><span>läuft / vorbei</span></div></div>';const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4);return `<div class="cd"><div><b>${d}</b><span>Tage</span></div><div><b>${h}</b><span>Stunden</span></div><div><b>${m}</b><span>Minuten</span></div></div>`}
