@@ -153,6 +153,8 @@ dialog::backdrop{background:#000b}
 .vote button.sel{outline:3px solid #fff}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .tabs button.on{background:#fff;color:#000}
+.stcar{width:100%}.stcar td{vertical-align:middle}.stcar small{display:block;color:var(--mute);font-size:12px}.stcar td b{white-space:nowrap}.stcar td:first-child b{white-space:normal}.stw{display:inline-flex;align-items:center;gap:7px;margin-right:10px;white-space:nowrap}.strow .stl{white-space:normal;flex:1;color:var(--ink)}
+@media(max-width:700px){.stcar thead{display:none}.stcar tr{display:grid;grid-template-columns:1fr auto;padding:8px 0;border-bottom:1px solid var(--line)}.stcar td{border:0;padding:4px 0}.stcar td[data-l]{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center}.stcar td[data-l]:before{content:attr(data-l);color:var(--mute);width:84px;flex:none}.stcar td[data-l] b{margin-left:auto}}
 .strow{gap:12px}.strow b{min-width:0;overflow-wrap:anywhere}.strow span{flex:none}
 .sstrip button{min-width:58px;font-variant-numeric:tabular-nums}@media(max-width:700px){.sstrip{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}.sstrip button{flex:none}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.cd b{font-size:32px}}
@@ -1186,7 +1188,7 @@ function teamStatTable(){const TR=tfRanks();const rows=active().map(d=>{const x=
  <b>Δ Platz = Ø Rang_Split − Ø Ziel</b><br><span class="mute">Ø Rang_Split = erwarteter Platz im Split (heute: Ø Startplatz aus den monatlichen iRacing-Scorecards; mit iRacing-API: Rang nach iRating im Split). Ø Ziel = Ø Zielplatz. Gewichtet mit Starts je Monat. Positiv = im Rennen besser als erwartet.</span><br><span class="mute">Rennstarts = Garage61-Events vom Typ „Race“ in dieser iRacing-Saison mit dem Fahrer, ohne Offline/AI. Sim-Zeit = Zeit auf der Strecke (alle Sessions, ohne Garage/Menü).</span></div></div>`}
 /* ---------- Statistik (Garage61, Dokument _statistik) ---------- */
 let statP='season';
-/* Saisons in g61/_seasons: drivers[id][Saison]={h,r,l,c,car,track,ir}, team[Saison]={cars,tracks} (Top 3, Stunden). Die laufende Saison kommt aus _statistik
+/* Saisons in g61/_seasons: drivers[id][Saison]={h,r,l,c,car,track,ir,cars:{Auto:Stunden}}, team[Saison]={cars,tracks (Top 3), low (3 am wenigsten gefahrene Strecken)}. Die laufende Saison kommt aus _statistik
    und wird beim Öffnen durch einen Team Manager einmal pro Datenstand mitgesichert, damit sie nach dem Saisonwechsel als Filter erhalten bleibt. */
 const skShort=k=>k.slice(2);
 const statCur=doc=>seasonKey(irWeek(new Date(doc.updated||Date.now())));
@@ -1194,7 +1196,11 @@ function statKeys(doc){const cur=statCur(doc),p=S.g61?._seasons?.drivers||{};con
 let statSaved='';
 function statKeep(doc,rows,topC,topT){const old=S.g61?._seasons;if(!old||!isTM()||!doc.updated||old.seen===doc.updated||statSaved===doc.updated)return;statSaved=doc.updated;const k=statCur(doc);
  const id=(n,names)=>n?Object.keys(names).find(i=>names[i]===n[0])||n[0]:null,h1=v=>Math.round(v*10)/10,top=(l,names)=>Object.fromEntries(l.slice(0,3).map(x=>[id(x,names),h1(x[1])]));
- save('g61/_seasons',{updated:old.updated,src:old.src,seen:doc.updated,drivers:{...old.drivers,...Object.fromEntries(rows.filter(x=>x.h>0).map(x=>[x.d.id,{...old.drivers?.[x.d.id],[k]:{h:h1(x.h),r:x.r,l:x.l,c:x.c,car:id(x.car,doc.cars),track:id(x.track,doc.tracks),ir:x.ir}}]))},team:{...old.team,[k]:{cars:top(topC,doc.cars),tracks:top(topT,doc.tracks)}}})}
+ save('g61/_seasons',{updated:old.updated,src:old.src,seen:doc.updated,drivers:{...old.drivers,...Object.fromEntries(rows.filter(x=>x.h>0).map(x=>[x.d.id,{...old.drivers?.[x.d.id],[k]:{h:h1(x.h),r:x.r,l:x.l,c:x.c,car:id(x.car,doc.cars),track:id(x.track,doc.tracks),ir:x.ir,cars:Object.fromEntries(Object.entries(x.cars).filter(e=>e[1]>=.05).map(([i,h])=>[i,h1(h)]))}}]))},team:{...old.team,[k]:{cars:top(topC,doc.cars),tracks:top(topT,doc.tracks),low:top(statLow(topT),doc.tracks)}}})}
+/* am wenigsten gefahren: ab 0,05 h (3 min), ohne die Top 3 */
+const statLow=l=>l.slice(3).filter(x=>x[1]>=.05).reverse().slice(0,3);
+let statCars=false;
+document.addEventListener('click',e=>{if(e.target.closest('[data-statcars]')){statCars=!statCars;render()}});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-statp]');if(!b)return;statP=b.dataset.statp;render();document.querySelector('.sstrip .on')?.scrollIntoView({block:'nearest',inline:'center'})});
 function vStats(){const doc=S.g61?._statistik;const keys=doc?statKeys(doc):[],cur=keys[0];const pastK=/^\d{4}S\d$/.test(statP)?statP:null;
  const head=`<div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 class="tsh">Team-Statistik</h2><div class="tabs sp" style="margin:0">${[['year','Jahr'],['all','Gesamt']].map(([k,t])=>`<button type="button" data-statp="${k}" class="${statP===k?'on':''}">${t}</button>`).join('')}</div></div>${keys.length?`<div class="tabs sstrip" aria-label="iRacing Saison">${keys.map(k=>{const v=k===cur?'season':k;return `<button type="button" data-statp="${v}" class="${statP===v?'on':''}" title="iRacing Saison ${k.replace('S',' S')}${k===cur?' (läuft)':''}">${skShort(k)}</button>`}).join('')}</div>`:''}`;
@@ -1202,14 +1208,20 @@ function vStats(){const doc=S.g61?._statistik;const keys=doc?statKeys(doc):[],cu
  const byName=(map,names)=>{const o={};for(const [i,h] of Object.entries(map||{})){const n=names[i]||i;o[n]=(o[n]||0)+h}return Object.entries(o).sort((a,b)=>b[1]-a[1])};
  const int=v=>Math.round(v).toLocaleString('de-DE'),hrs=v=>(v<10?v.toLocaleString('de-DE',{maximumFractionDigits:1}):int(v))+' h';
  const sign=v=>v==null?'–':`<span style="color:${v>0?'var(--ok)':v<0?'var(--bad)':'inherit'}">${v>0?'+':''}${v}</span>`;
- const rows=active().map(d=>{if(pastK){const x=S.g61?._seasons?.drivers?.[d.id]?.[pastK]||{h:0,r:0,l:0,c:0},nm=(i,m)=>i?[m[i]||i]:undefined;return{d,h:x.h,r:x.r,l:x.l,c:x.c,cars:{},tracks:{},car:nm(x.car,doc.cars),track:nm(x.track,doc.tracks),dirty:x.l?(x.l-x.c)/x.l*100:null,ir:x.ir??null}}
+ const rows=active().map(d=>{if(pastK){const x=S.g61?._seasons?.drivers?.[d.id]?.[pastK]||{h:0,r:0,l:0,c:0},nm=(i,m)=>i?[m[i]||i]:undefined;return{d,h:x.h,r:x.r,l:x.l,c:x.c,cars:x.cars||{},tracks:{},car:nm(x.car,doc.cars),track:nm(x.track,doc.tracks),dirty:x.l?(x.l-x.c)/x.l*100:null,ir:x.ir??null}}
  const x=doc.drivers?.[d.id]?.[statP]||{h:0,r:0,l:0,c:0,cars:{},tracks:{}};const ir=irDelta(S.g61?.[d.id]||{},'season');return{d,...x,car:byName(x.cars,doc.cars)[0],track:byName(x.tracks,doc.tracks)[0],dirty:x.l?(x.l-x.c)/x.l*100:null,ir:ir?ir.d:null}});
  const team={h:0,r:0,l:0,c:0},cars={},tracks={};
  for(const x of rows){team.h+=x.h;team.r+=x.r;team.l+=x.l;team.c+=x.c;for(const [i,h] of Object.entries(x.cars))cars[i]=(cars[i]||0)+h;for(const [i,h] of Object.entries(x.tracks))tracks[i]=(tracks[i]||0)+h}
- const pt=pastK?S.g61?._seasons?.team?.[pastK]:null;const topC=byName(pt?pt.cars:cars,doc.cars),topT=byName(pt?pt.tracks:tracks,doc.tracks),irs=rows.filter(x=>x.ir!=null);
+ const pt=pastK?S.g61?._seasons?.team?.[pastK]:null;const topC=byName(pt&&!Object.keys(cars).length?pt.cars:cars,doc.cars),topT=byName(pt?pt.tracks:tracks,doc.tracks),irs=rows.filter(x=>x.ir!=null);
  const line=(k,v)=>`<div class="strow"><span>${k}</span><b>${v}</b></div>`;
  const block=(car,track,x,ir)=>line('Lieblingsauto',car?esc(car[0]):'–')+line('Lieblingsstrecke',track?esc(track[0]):'–')+line('Fahrzeit',x.h?hrs(x.h):'–')+line('Rennen',x.h?int(x.r):'–')+line('Runden',x.h?int(x.l):'–')+line('Unsauber',x.l?Math.round((x.l-x.c)/x.l*100)+' %':'–')+line('iRating '+(pastK?skShort(pastK):skShort(cur)),sign(ir));
  const top=(t,list)=>`<div class="card"><h3 class="sthead">${t}</h3>${list.slice(0,3).map(([n,h])=>`<div class="row" style="justify-content:space-between;gap:10px"><span>${esc(n)}</span><b style="white-space:nowrap;margin-left:auto">${hrs(h)}</b></div><div class="stbar"><i style="width:${Math.round(h/list[0][1]*100)}%"></i></div>`).join('')||'<div class="mute">Keine Fahrten in diesem Zeitraum.</div>'}</div>`;
+ const dur=v=>v<1?Math.max(1,Math.round(v*60))+' min':hrs(v);
+ const low=(t,list,n)=>`<div class="card"><h3 class="sthead">${t}</h3>${list.map(([n,h])=>`<div class="strow"><span class="stl">${esc(n)}</span><b style="white-space:nowrap">${dur(h)}</b></div>`).join('')||`<div class="mute">Höchstens 3 ${n} in diesem Zeitraum gefahren.</div>`}</div>`;
+ const lowC=statLow(topC),lowT=pt?Object.entries(pt.low||{}).map(([i,h])=>[doc.tracks[i]||i,h]).sort((a,b)=>a[1]-b[1]):statLow(topT);
+ const perCar=topC.filter(x=>x[1]>=.05).map(([n,h])=>{const l=rows.map(x=>({d:x.d,h:byName(x.cars,doc.cars).find(c=>c[0]===n)?.[1]||0})).filter(x=>x.h>=.05).sort((a,b)=>b.h-a.h);return{n,h,l}}).filter(x=>x.l.length);
+ const who=(l,v)=>l.filter(x=>x.h===v).map(x=>`<span class="stw">${ddot(x.d.id)}${esc(x.d.name)}</span>`).join('')+`<b>${dur(v)}</b>`;
+ const carTab=`<div class="card"><h3 class="sthead">Autos: wer fährt sie am meisten, wer am wenigsten?</h3>${perCar.length?`<table class="stcar"><thead><tr><th>Auto</th><th class="n">Team</th><th>Meiste Stunden</th><th>Wenigste Stunden</th></tr></thead><tbody>${(statCars?perCar:perCar.slice(0,10)).map(x=>`<tr><td><b>${esc(x.n)}</b><small>${x.l.length} Fahrer</small></td><td class="n">${dur(x.h)}</td><td data-l="Meiste">${who(x.l,x.l[0].h)}</td><td data-l="Wenigste">${x.l.length>1?who(x.l,x.l[x.l.length-1].h):'<span class="mute">nur 1 Fahrer</span>'}</td></tr>`).join('')}</tbody></table>${perCar.length>10?`<button type="button" data-statcars style="margin-top:12px">${statCars?'Nur Top 10 zeigen':`Alle ${perCar.length} Autos zeigen`}</button>`:''}`:'<div class="mute">Keine Fahrten in diesem Zeitraum.</div>'}<div class="small mute" style="margin-top:10px">Wenigste Stunden = nur unter Fahrern, die das Auto mindestens 3 Minuten gefahren sind.</div></div>`;
  const drove=rows.filter(x=>x.h>0);
  const best=(key,dir,fmtv,list=drove)=>{const l=list.filter(x=>x[key]!=null);if(!l.length)return '–';const v=(dir>0?Math.max:Math.min)(...l.map(x=>x[key]));return l.filter(x=>x[key]===v).map(x=>esc(x.d.name)).join(', ')+' · '+fmtv(v)};
  const pct=v=>Math.round(v)+' %';
@@ -1219,6 +1231,8 @@ function vStats(){const doc=S.g61?._statistik;const keys=doc?statKeys(doc):[],cu
  return head+`<div class="card stteam"><h3 class="sthead">Team FRIC SimRacing</h3>${block(topC[0],topT[0],team,irs.length?irs.reduce((s,x)=>s+x.ir,0):null)}</div>
  <h3 class="sthead">Fahrer</h3><div class="stg">${rows.map(x=>`<div class="card"><h3 class="sthead">${ddot(x.d.id)}${esc(x.d.name)}</h3>${block(x.car,x.track,x,x.ir)}</div>`).join('')}</div>
  <div class="stg">${top('Meistgefahrene Autos',topC)}${top('Meistgefahrene Strecken',topT)}</div>
+ <div class="stg">${low('Unbeliebteste Autos',lowC,'Autos')}${low('Unbeliebteste Strecken',lowT,'Strecken')}</div>
+ ${carTab}
  <div class="card"><h3 class="sthead">Team-Rekorde</h3>${rec}</div>
  <div class="small mute" style="margin-top:10px">Quelle: Garage61, Stand ${since}. Wird jeden Morgen aktualisiert. Rennen können Offline- und AI-Rennen enthalten.${pastK?' iRating '+skShort(pastK)+' = Wert im letzten Sports-Car-Rennen der Saison − Wert im letzten Rennen der Saison davor (sonst: erstes Rennen der Saison). „–“ = Garage61 hat dafür keine Rennen.':''} Unsauber = Anteil der Runden, die Garage61 nicht als sauber wertet.</div>`}
 function vCards(){const q=vCards.q=vCards.q||{y:Object.values(S.cards).map(c=>String(c.period).slice(0,4)).sort().pop()||String(new Date().getFullYear()),p:'all',k:'dIR'};
