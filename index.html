@@ -170,7 +170,7 @@ dialog::backdrop{background:#000b}
 .ts tbody tr:hover td{background:#14171b}.ts tr.me td{background:#1a0a0e}.ts a{text-decoration:none}.ts a:hover b{text-decoration:underline}.ts .pos{color:var(--mute);width:28px;padding-right:4px}.ts .ir{font-weight:700;font-size:16px}.ts .no{color:#4a505c}
 .ts td.nm a{display:flex;align-items:center;gap:9px}.ts .nr{font-style:italic;font-weight:700;font-size:13px;min-width:30px;text-align:center;padding:0 6px;border-radius:5px;background:#fff;color:#000}.ts .lr b{display:block;font-weight:500;max-width:270px;overflow:hidden;text-overflow:ellipsis}.ts .lr small{max-width:270px;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:820px){.ts .pos,.ts th:first-child{display:none}.ts .nm{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:1px 0 0 var(--line)}}
-.who .small{white-space:nowrap}.who select{max-width:200px}
+.who .small{white-space:nowrap}@media(max-width:600px){.who select{max-width:200px}}
 .upd{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.upd .ud{color:var(--mute);font-size:14px}.upd .ut{color:var(--red);display:block}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
