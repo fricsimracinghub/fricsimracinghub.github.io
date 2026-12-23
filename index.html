@@ -399,7 +399,7 @@ function voteState(app){const el=active();const vs=el.map(d=>S.votes[app.id+'__'
 
 /* ---------- nav / routing ---------- */
 const VIEWS=[['dashboard','Dashboard'],['news','News'],['me','Mein Cockpit'],['drivers','Fahrer'],['calendar','Kalender'],['training','5L / 10L Training'],['fuel','Fuel Calculator'],['scorecards','Scorecards'],['statistik','Statistik'],['live','Live Fuel'],['weekly','Wochen-Leaderboard'],['recruiting','Bewerbungen'],['team','Team & Rollen']];
-const NAV_HIDE=['drivers','fuel','weekly','news'];
+const NAV_HIDE=['drivers','weekly','news'];
 function route(){const h=location.hash.slice(1)||'dashboard';return h}
 function renderNav(){const r=route().split('-')[0];const page=['downloads','updates'].includes(r);$('#nav').hidden=page;
 $('#main').innerHTML=[['dashboard','Team Manager',!page],['downloads','Downloads',r==='downloads'],['updates','Updates',r==='updates']].map(([k,t,on])=>`<a href="#${k}" class="${on?'on':''}">${t}</a>`).join('')+'<a href="https://discord.gg/ZNRrKz9ujc" target="_blank" rel="noopener">Discord ↗</a>';$('#nav').innerHTML=VIEWS.filter(v=>!NAV_HIDE.includes(v[0])&&(v[0]!=='live'||LIVE)&&(v[0]!=='team'||isTM())).map(([k,t])=>`<a href="#${k}" class="${r===k||(r==='driver'&&k==='drivers')||((r==='event'||r==='week')&&k==='calendar')?'on':''}">${t}</a>`).join('')}
@@ -965,11 +965,31 @@ function fcOut(o){const R0=fcCalc(o);if(!R0)return '<div class="warn">Rundenzeit
  <b>F_ges = (N + f + m) · c + r</b><br><span class="mute">f = Einführungsrunden, m = Sicherheitsrunden, c = Verbrauch (L/Rd), r = Reserve (L)</span><br>
  <b>n = ⌊(U − r) / c⌋ mit U = T · p</b><br><span class="mute">n = Runden pro Tank, U = nutzbarer Tank, T = Tankgröße, p = BoP-Füllung</span><br>
  <b>c₊ₖ = (U − r) / (n + k)</b><br><span class="mute">c₊ₖ = Verbrauch, um k Runden länger draußen zu bleiben (voller Tank). Sparen = c − c₊ₖ.</span></div>`}
+/* Verbrauch und Rundenzeit aus Garage61 (Dokument g61/_sprit): data['auto|strecke'][fahrer]=[Runden,L/Rd,s,Datum] */
+function g61Fuel(o){const doc=S.g61?._sprit;if(!doc||!doc.data)return null;const keys=Object.keys(doc.data);if(!keys.length)return null;
+ const uniq=a=>[...new Set(a)];const byName=map=>(a,b)=>String(map[a]).localeCompare(String(map[b]));
+ const cars=uniq(keys.map(k=>k.split('|')[0])).sort(byName(doc.cars));const car=cars.includes(o.gcar)?o.gcar:'';
+ const tracks=car?keys.filter(k=>k.split('|')[0]===car).map(k=>k.split('|')[1]).sort(byName(doc.tracks)):[];const track=tracks.includes(o.gtrack)?o.gtrack:'';
+ const rows=track?Object.entries(doc.data[car+'|'+track]).map(([id,v])=>({id,n:v[0],fpl:v[1],t:v[2],date:v[3]})).filter(r=>D(r.id)).sort((a,b)=>a.t-b.t):[];
+ const drv=rows.some(r=>r.id===o.gdrv)?o.gdrv:'';const pick=rows.filter(r=>!drv||r.id===drv);
+ const val=pick.length?{fpl:Math.round(mean(pick.map(r=>r.fpl))*100)/100,t:mean(pick.map(r=>r.t))}:null;
+ return {doc,cars,car,tracks,track,rows,drv,val}}
+function g61Card(o){const g=g61Fuel(o);if(!g)return '';
+ const sel=(id,l,first,items,cur,dis)=>`<div><label for="${id}">${l}</label><select id="${id}" ${dis?'disabled':''}><option value="">${first}</option>${items.map(([v,t])=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`).join('')}</select></div>`;
+ return `<div class="card" style="margin-bottom:14px"><h3>Werte aus Garage61</h3><div class="f2">
+ ${sel('g_car','Auto','– Auto wählen –',g.cars.map(c=>[c,g.doc.cars[c]]),g.car)}
+ ${sel('g_track','Strecke','– Strecke wählen –',g.tracks.map(t=>[t,g.doc.tracks[t]]),g.track,!g.car)}
+ ${sel('g_drv','Fahrer','Team (Durchschnitt)',g.rows.map(r=>[r.id,dname(r.id)]),g.drv,!g.track)}</div>
+ ${g.rows.length?`<div style="overflow-x:auto;margin-top:10px"><table><thead><tr><th>Fahrer</th><th>L/Rd</th><th>Rundenzeit</th><th>Runden</th><th>Zuletzt</th></tr></thead><tbody>${g.rows.map(r=>`<tr><td>${r.id===g.drv?'<b>'+esc(dname(r.id))+'</b>':esc(dname(r.id))}</td><td>${r.fpl.toFixed(2)}</td><td>${fmt(r.t*1000)}</td><td>${r.n}</td><td>${fd(r.date)}</td></tr>`).join('')}</tbody></table></div>`:''}
+ <p class="small mute" style="margin:8px 0 0">Mittlerer Wert der letzten bis zu 30 sauberen Runden je Fahrer. Wird täglich aktualisiert. Tankgröße und BoP unten prüfen.</p></div>`}
+document.addEventListener('change',e=>{const k={g_car:'gcar',g_track:'gtrack',g_drv:'gdrv'}[e.target?.id];if(!k)return;const o=fcGet();o[k]=e.target.value;const g=g61Fuel(o);
+ if(g&&g.val){o.fpl=g.val.fpl;o.lt=fmt(Math.round(g.val.t*1000))}
+ try{localStorage.setItem('fric.fuel',JSON.stringify(o))}catch(_){}render()});
 function vFuel(){const o=fcGet();const evs=Object.values(S.events).filter(e=>e.team&&(e.end||e.date)>=today()).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
  const F=(k,l,u,t='number',st='0.1',ph='')=>`<div><label for="fc_${k}">${l}${u?' <span class="mute">('+u+')</span>':''}</label><input id="fc_${k}" data-fc="${k}" type="${t}" step="${st}" value="${esc(o[k])}" ${ph?`placeholder="${esc(ph)}"`:''} ${t==='number'?'inputmode="decimal"':''}></div>`;
  const H=t=>`<div style="grid-column:1/-1;margin-top:6px"><b class="small" style="color:var(--red);letter-spacing:.05em;text-transform:uppercase">${t}</b></div>`;
  return `<h1>Fuel Calculator</h1><p class="mute">iRacing Sprit- und Boxenstopp-Rechner. Eingaben werden auf diesem Gerät gespeichert.</p>
- <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><label class="small mute" for="fc_ev">Werte aus Event laden:</label><select id="fc_ev" style="max-width:340px"><option value="">– Event wählen –</option>${evs.map(e=>`<option value="${esc(e.id)}">${esc(e.name)} · ${fd(e.date)}</option>`).join('')}</select><button class="s g sp" data-act="fcReset">Zurücksetzen</button></div>
+ ${g61Card(o)}<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><label class="small mute" for="fc_ev">Werte aus Event laden:</label><select id="fc_ev" style="max-width:340px"><option value="">– Event wählen –</option>${evs.map(e=>`<option value="${esc(e.id)}">${esc(e.name)} · ${fd(e.date)}</option>`).join('')}</select><button class="s g sp" data-act="fcReset">Zurücksetzen</button></div>
  <div class="f2" style="margin-top:6px">${H('Rennen')}<div><label for="fc_mode">Rennart</label><select id="fc_mode" data-fc="mode"><option value="time" ${o.mode==='time'?'selected':''}>Zeitrennen</option><option value="laps" ${o.mode==='laps'?'selected':''}>Rundenrennen</option></select></div>
  ${F('dur','Renndauer','min','number','1')}${F('laps','Runden (bei Rundenrennen)','','number','1')}${F('lt','Ø Rundenzeit','m:ss.xxx','text')}${F('form','Einführungsrunde(n)','Rd','number','0.5')}
  ${H('Sprit')}${F('fpl','Verbrauch','L/Rd','number','0.01')}${F('tank','Tankgröße','L','number','0.1')}${F('pct','Max. Füllung (BoP)','%','number','1')}${F('res','Reserve im Tank','L','number','0.1')}${F('marg','Sicherheitsrunden','Rd','number','0.5')}
