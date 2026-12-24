@@ -4,8 +4,9 @@ reports of RacePulseBot in the team's Discord. The reports come from the edge fu
 Usage: SALT=<secret> python3 cards.py <address of the edge function>
 Add a message id as second argument to read the 100 messages before it."""
 import json, sys, urllib.request
+from datetime import datetime, timezone
 
-from sync import log_key, read_log, write_log
+from sync import iso, log_key, read_log, write_log
 
 LIMITS = {"ir": (1, 15000), "st": (1, 80), "fi": (1, 80), "dir": (-400, 400), "dsr": (-5, 5), "sp": (1, 200), "spn": (1, 200),
           "sof": (1, 12000), "ent": (1, 80), "led": (0, 1000), "inc": (0, 200)}
@@ -21,10 +22,20 @@ def add(log, reports):
         if len(fit) == 1:
             who.setdefault(p["u"], fit[0]["d"])
     for p, races in pairs:
-        for r in races:
-            if r["d"] == who.get(p["u"]):
-                x = {k: p[k] for k, (low, high) in LIMITS.items() if k in p and low <= p[k] <= high}
-                r["x"], used = {**r.get("x", {}), **x, "u": p["u"]}, used + 1
+        d = who.get(p["u"])
+        if not d or not p.get("sub") or not p.get("at"):
+            continue
+        # A race that Garage61 does not have stays in the log on its own ("sub..."), so its rewards never disappear.
+        own = (d, "sub%d" % p["sub"])
+        r = next((r for r in races if r["d"] == d and r["id"] != own[1]), None)
+        if r:
+            log.pop(own, None)
+        else:
+            r = log[own] = {**log.get(own, {}), "d": d, "id": own[1], "sub": p["sub"], "at": iso(datetime.fromtimestamp(p["at"], timezone.utc)),
+                            "ev": p.get("ev", ""), "car": p.get("car"), "tr": p.get("tr"), "tv": "", "n": p["n"], "best": p.get("best"),
+                            "avg": p.get("avg"), "ir": p.get("ir"), "c": 0, "e": 0}
+        x = {k: p[k] for k, (low, high) in LIMITS.items() if k in p and low <= p[k] <= high}
+        r["x"], used = {**r.get("x", {}), **x, "u": p["u"], "at": p["at"]}, used + 1
     return used
 
 
