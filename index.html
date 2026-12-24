@@ -265,6 +265,7 @@ return{
   make:async id=>{fresh[id]=await rpc('team_code',{p_driver:id,p_make:true});await refresh()},
   drop:async id=>{await rpc('team_code',{p_driver:id,p_make:false});delete fresh[id];await refresh()}},
  live:()=>rpc('live_read'),
+ history:()=>rpc('live_history'),
  has:k=>k in FILES,
  download:async k=>{if(!FILES[k])return false;const r=await sb.storage.from('downloads').createSignedUrl(FILES[k],120,{download:true});if(r.error)return false;location.href=r.data.signedUrl;return true},
  logout:async()=>{try{await rpc('team_logout')}catch(_){}location.hash='';location.reload()}};
@@ -442,13 +443,15 @@ addEventListener('hashchange',()=>{render();scrollTo(0,0)});
  check(true);document.addEventListener('visibilitychange',()=>check(true));setInterval(()=>check(false),180000)})();
 
 /* ---------- Live (Logger). Der Server liefert nur freigeschalteten Zugängen etwas, sonst null ---------- */
-let LIVE=null;
+let LIVE=null,HIST=[],histAt=0;const histOpen=new Set();
 async function liveTick(){try{if(!window.FRIC||document.hidden||document.body.classList.contains('locked'))return;
- if(LIVE&&route()!=='live')return;const r=await window.FRIC.live();if(!r)return;const first=!LIVE;LIVE=r;
+ if(LIVE&&route()!=='live')return;const r=await window.FRIC.live();if(!r)return;
+ if(Date.now()-histAt>30000){histAt=Date.now();try{HIST=await window.FRIC.history()||[]}catch(e){console.error(e)}}const first=!LIVE;LIVE=r;
  if(first)render();else if(route()==='live')$('#view').innerHTML=vLive()}catch(e){console.error(e)}}
 setInterval(liveTick,5000);
 const lnum=(v,n=1)=>v==null?'–':Number(v).toLocaleString('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n});
 const ltime=s=>s?Math.floor(s/60)+':'+(s%60).toFixed(3).padStart(6,'0'):'–';
+function histToggle(el){el.open?histOpen.add(el.dataset.k):histOpen.delete(el.dataset.k)}
 function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
  const on=LIVE.filter(x=>x.age<=20),off=LIVE.filter(x=>x.age>20);
  const finish=d=>{if(!d.race)return '';
@@ -457,6 +460,20 @@ function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
   if(d.togo==null)return box(head,'–',d.use?'Session ohne Ende':'kommt nach der ersten Runde');
   const left=`noch ${lnum(d.togo)} Runden ${race?'im Rennen':'in der Session'}`;
   return d.add>0?box(head,lnum(d.add)+' L',left+(d.stops>0?` · ${d.stops} ${d.stops===1?'Stopp':'Stopps'}`:'')):box(race?'Bis ins Ziel':'Bis Sessionende',`Reicht (+${lnum(d.rest)} L)`,left,'color:var(--ok)')};
+ const day=t=>new Date(t).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'});
+ const clock=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+ // Eine Fahrt = Fahrer + Tag + Auto + Strecke; dazu der letzte Stand aus live_now
+ const history=off=>{const runs=new Map();
+  const run=(name,at,car,track)=>{const k=[name,day(at),car,track].join('|');let r=runs.get(k);if(!r)runs.set(k,r={k,name,car,track,at,laps:[],last:null});if(new Date(at)>new Date(r.at))r.at=at;return r};
+  for(const l of HIST)run(l.name,l.at,l.car,l.track).laps.push(l);
+  for(const x of off)run(x.name,x.at,x.data.car,x.data.track).last=x.data;
+  if(!runs.size)return '';
+  const stat=(v,t)=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`;
+  const body=r=>{const L=[...r.laps].reverse(),d=r.last,t=L.map(l=>l.time).filter(v=>v>0),u=L.map(l=>l.fuel).filter(v=>v>0),sum=a=>a.reduce((p,v)=>p+v,0);
+   const s=[];if(L.length)s.push(stat(L.length,'saubere Runden'),stat(u.length?lnum(sum(u)/u.length,2):'–','Ø Liter pro Runde'),stat(t.length?ltime(Math.min(...t)):'–','Beste Runde'),stat(t.length?ltime(sum(t)/t.length):'–','Ø Rundenzeit'),stat(lnum(sum(u)),'Liter in diesen Runden'));
+   if(d){s.push(stat(lnum(d.fuel),'Liter im Tank zuletzt'),stat(d.lap>0?d.lap:'–','Runde zuletzt'),stat(d.pos>0?'P'+d.pos:'–','Position zuletzt'));if(!L.length)s.push(stat(lnum(d.use,2),'Liter pro Runde'));if(d.add!=null)s.push(stat(d.add>0?lnum(d.add)+' L':'reicht',d.kind==='other'?'Nachtanken bis Sessionende':'Nachtanken bis ins Ziel'))}
+   return `<div class="grid g4" style="margin-top:12px">${s.join('')}</div>`+(L.length?`<div class="scroll"><table style="margin-top:12px"><thead><tr><th>Runde</th><th>Uhrzeit</th><th class="n">Zeit</th><th class="n">Liter</th></tr></thead><tbody>${L.map(l=>`<tr><td>${l.lap}</td><td>${clock(l.at)}</td><td class="n">${ltime(l.time)}</td><td class="n">${lnum(l.fuel,2)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small mute" style="margin:10px 0 0">Keine saubere Runde aufgezeichnet.</p>')};
+  return `<h2 style="margin:22px 0 10px">Frühere Fahrten</h2>`+[...runs.values()].sort((a,b)=>new Date(b.at)-new Date(a.at)).map(r=>`<details class="card" style="margin-bottom:8px;padding:0" data-k="${esc(r.k)}" ${histOpen.has(r.k)?'open':''} ontoggle="histToggle(this)"><summary style="cursor:pointer;padding:12px 16px;min-height:44px"><b>${esc(r.name)}</b> <span class="mute small">${day(r.at)}, ${clock(r.at)} Uhr · ${esc(r.track)} · ${esc(r.car)} · ${r.laps.length} ${r.laps.length===1?'Runde':'Runden'}</span></summary><div style="padding:0 16px 14px">${body(r)}</div></details>`).join('')};
  const card=x=>{const d=x.data,left=d.use?d.fuel/d.use:null,col=left==null?'var(--mute)':left<3?'var(--bad)':left<8?'var(--warn)':'var(--ok)';
   return `<div class="card"><div class="row" style="align-items:flex-start"><div><h3 style="margin:0">${esc(x.name)}</h3><div class="small mute">${esc(d.car)}<br>${esc(d.track)}</div></div><span class="sp small" style="color:var(--ok)">● vor ${Math.max(0,x.age)} s</span></div>
   <div style="margin:10px 0 6px"><b style="font-size:52px;font-weight:900;line-height:1">${lnum(d.fuel)}</b> <span class="mute">Liter im Tank</span></div>
@@ -468,7 +485,7 @@ function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
   ${x.laps.length?`<table style="margin-top:10px"><thead><tr><th>Runde</th><th class="n">Zeit</th><th class="n">Liter</th></tr></thead><tbody>${x.laps.map(l=>`<tr><td>${l.lap}</td><td class="n">${ltime(l.lap_time)}</td><td class="n">${lnum(l.fuel_used,2)}</td></tr>`).join('')}</tbody></table>`:''}</div>`};
  return `<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Live Fuel</h2><span class="mute small">${on.length} im Auto</span><a class="sp" href="logger/FRIC-SimRacing-HUB-Logger.exe" download="FRIC SimRacing HUB Logger.exe"><button type="button" class="p">Logger herunterladen</button></a></div>
  ${on.length?`<div class="grid g3">${on.map(card).join('')}</div>`:'<div class="card mute">Gerade sitzt niemand im Auto.</div>'}
- ${off.length?`<div class="card mute small" style="margin-top:14px">Zuletzt gefahren: ${off.map(x=>esc(x.name)+' – '+new Date(x.at).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' Uhr').join(' · ')}</div>`:''}`}
+ ${history(off)}`}
 
 /* ---------- views ---------- */
 function countdown(e){const st=pd(e.date);if(e.time){const [h,m]=e.time.split(':');st.setHours(+h,+m)}const ms=st-new Date();if(ms<0)return '<div class="cd"><div><b>LIVE</b><span>läuft / vorbei</span></div></div>';const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4);return `<div class="cd"><div><b>${d}</b><span>Tage</span></div><div><b>${h}</b><span>Stunden</span></div><div><b>${m}</b><span>Minuten</span></div></div>`}
