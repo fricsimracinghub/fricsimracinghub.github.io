@@ -126,7 +126,10 @@ def main():
         old = {}
     now = datetime.now(timezone.utc)
     log = read_log()
+    cards = {k: r["x"] for k, r in log.items() if r.get("x")}  # values from the Discord cards, see cards.py
     new = races(now - timedelta(days=7) if old and log else LOG_FROM, log)
+    for k, x in cards.items():
+        log[k]["x"] = x
     new = {k: r for k, r in new.items() if time_of(r[2]) >= FROM}
     rows = sorted({**old, **new}.values(), key=lambda r: (r[2], r[0]))
     write_log(sorted(log.values(), key=lambda r: (r["at"], r["d"])))
