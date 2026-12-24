@@ -126,7 +126,7 @@ def main():
         old = {}
     now = datetime.now(timezone.utc)
     log = read_log()
-    cards = {k: r["x"] for k, r in log.items() if r.get("x")}  # values from the Discord cards, see cards.py
+    cards = {k: r["x"] for k, r in log.items() if r.get("x")}  # from Discord, see cards.py
     new = races(now - timedelta(days=7) if old and log else LOG_FROM, log)
     for k, x in cards.items():
         log[k]["x"] = x
