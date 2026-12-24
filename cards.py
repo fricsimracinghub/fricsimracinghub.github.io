@@ -3,7 +3,7 @@
 reports of RacePulseBot in the team's Discord. The reports come from the edge function in functions/results.
 Usage: SALT=<secret> python3 cards.py <address of the edge function>
 Add a message id as second argument to read the 100 messages before it."""
-import json, sys, urllib.request
+import json, re, sys, urllib.request
 from datetime import datetime, timezone
 
 from sync import iso, log_key, read_log, write_log
@@ -35,6 +35,8 @@ def add(log, reports):
                             "ev": p.get("ev", ""), "car": p.get("car"), "tr": p.get("tr"), "tv": "", "n": p["n"], "best": p.get("best"),
                             "avg": p.get("avg"), "ir": p.get("ir"), "c": 0, "e": 0}
         x = {k: p[k] for k, (low, high) in LIMITS.items() if k in p and low <= p[k] <= high}
+        if re.fullmatch(r"[RDCBAP] \d\.\d\d", str(p.get("sr"))):
+            x["sr"] = p["sr"]
         r["x"], used = {**r.get("x", {}), **x, "u": p["u"], "at": p["at"]}, used + 1
     return used
 
