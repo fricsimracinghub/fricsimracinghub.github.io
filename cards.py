@@ -34,6 +34,7 @@ def add(log, reports):
             r = log[own] = {**log.get(own, {}), "d": d, "id": own[1], "sub": p["sub"], "at": iso(datetime.fromtimestamp(p["at"], timezone.utc)),
                             "ev": p.get("ev", ""), "car": p.get("car"), "tr": p.get("tr"), "tv": "", "n": p["n"], "best": p.get("best"),
                             "avg": p.get("avg"), "ir": p.get("ir"), "c": 0, "e": 0}
+        r["ev"] = r["ev"] or p.get("ev", "")  # Garage61 does not always know the series
         x = {k: p[k] for k, (low, high) in LIMITS.items() if k in p and low <= p[k] <= high}
         if re.fullmatch(r"[RDCBAP] \d\.\d\d", str(p.get("sr"))):
             x["sr"] = p["sr"]
