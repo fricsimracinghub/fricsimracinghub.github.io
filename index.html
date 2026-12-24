@@ -1369,7 +1369,7 @@ function stkPayouts(){const out=[],doc=stkDoc();
  for(const[key,o]of Object.entries(doc.ok||{})){const[d,sub]=key.split(':');if(o.r&&D(d)&&o.r.at>=doc.from)out.push({d,t:o.r.at,at:o.at,a:stkPaySum(o.r),txt:STK_PAY.filter(([k])=>o.r[k]&&!(k==='pod'&&o.r.win)).map(x=>x[1]).join(', '),sub})}
  return out}
 let stkMem={};
-function stock(){const T=Object.entries(S.splans).flatMap(([w,x])=>D(w)?Object.entries(x.tr||{}).map(([id,t])=>({id,w,...t})):[]).filter(t=>D(t.d)&&t.d!==t.w&&Number.isInteger(t.n)&&t.n&&t.p>0&&t.at).sort((a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id)),P=stkPayouts(),key=JSON.stringify([T,P]);if(stkMem.key===key)return stkMem.v;
+function stock(){const T=Object.entries(S.splans).flatMap(([w,x])=>D(w)?Object.entries(x.tr||{}).map(([id,t])=>({id,w,...t})):[]).filter(t=>D(t.d)&&t.d!==t.w&&Number.isInteger(t.n)&&t.n&&t.p>0&&t.at).sort((a,b)=>a.at.localeCompare(b.at)||b.n-a.n||a.id.localeCompare(b.id)),P=stkPayouts(),key=JSON.stringify([T,P]);if(stkMem.key===key)return stkMem.v;
  const cash={},own={},hist={},cost={},div={},add=(o,k,v)=>o[k]=(o[k]||0)+v;
  for(const t of T){const o=own[t.d]??={h:{},bank:0},out=()=>Object.values(o.h).reduce((a,b)=>a+b,0)+o.bank,v=n=>n/1000*t.p,ck=t.w+'|'+t.d;
   if(t.n>0){const fb=Math.min(o.bank,t.n),fd=t.n-fb;if(out()+fd>STK_MAX)continue;o.bank-=fb;add(o.h,t.w,t.n);add(cash,t.w,-v(t.n)*(1+STK_FEE));add(cash,t.d,v(fd));add(cost,ck,v(t.n)*(1+STK_FEE))}
