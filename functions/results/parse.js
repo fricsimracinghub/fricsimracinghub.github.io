@@ -13,11 +13,13 @@ function driver(id, t) {
   const lap = (re) => { const s = str(re); if (!s) return; const [min, sec] = s.split(":"); return Math.round((min * 60 + Number(sec)) * 1e4) / 1e4; };
   const race = /\[([^\]\n]+?) @ ([^\]\n]+)\]\(/.exec(t), ir = /^iRating: (\d+) -> (\d+)/m.exec(t), sr = /^Safety Rating: \S+ (\d+\.\d+) -> (\S+ \d+\.\d+) \(([+-]\d+\.\d+)\)/m.exec(t);
   const who = /^## (?:[^\w<\n]+ )?(?:<@!?(\d+)>|([^\n]+?)) - \*\*/m.exec(t);
+  const len = /^Race length: (?:(\d+) hours?)? ?(?:(\d+) minutes?)?/m.exec(t);
   const r = {
     m: id, u: who?.[1] ?? who?.[2], at: num(/<t:(\d+)/), sub: num(/subsessionid=(\d+)/), ev: race?.[1].trim(), tr: race?.[2].trim(), car: str(/^Car: (.+)$/m),
     n: num(/^Laps Completed: (\d+)/m), best: lap(/^Best Lap: (\d+:\d\d\.\d+)/m), avg: lap(/^Average Lap: (\d+:\d\d\.\d+)/m), ir: ir ? +ir[1] : undefined,
     fi: num(/ - \*\*P(\d+)\*\*/), st: num(/\(Quali P(\d+)\)/), dir: ir ? ir[2] - ir[1] : undefined, dsr: sr ? +sr[3] : undefined, sr: sr?.[2],
     sp: num(/^Split: (\d+)/m), spn: num(/^Split: \d+\/(\d+)/m), sof: num(/^SoF: (\d+)/m), ent: num(/^Entries: (\d+)/m),
+    len: len?.[1] || len?.[2] ? 60 * (len[1] ?? 0) + +(len[2] ?? 0) : undefined, // minutes
     led: num(/^Laps Led: (\d+)/m), inc: num(/^Incident points: (\d+)/m),
   };
   return Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined && v !== ""));
