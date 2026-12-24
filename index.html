@@ -1442,19 +1442,22 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-stbu
  const key=a.rrok||a.rrno,x=stkReports().find(x=>x.d+':'+x.sub===key);if(!x||x.o||!isTM()||x.d===realMe)return;t.disabled=true;await save('g61/_stock',{ok:{[key]:{r:a.rrok?x.r:null,by:realMe,at:new Date().toISOString()}}},true)});
 /* ---------- Letzte Rennen ----------
    Quelle: Garage61 über log.txt im Branch data (verschlüsselt, weil das Repository öffentlich ist; Schlüssel: g61/_stock.log).
-   Start, Ziel, Punkte, SR, Split und SoF kennt Garage61 nicht: cards.py im Branch data liest sie aus den Discord-Karten (Feld x), eine Eingabe von Hand hat Vorrang: splans/<ich>.rd.<Fahrer>:<Subsession>. */
+   Start, Ziel, Punkte, SR, Split und SoF kennt Garage61 nicht: cards.py im Branch data holt sie aus den Berichten des RacePulseBot (Feld x), eine Eingabe von Hand hat Vorrang: splans/<ich>.rd.<Fahrer>:<Subsession>. */
 const RACE_SRC=STK_SRC.replace('races.json','log.txt');let raceRows=[],raceRaw='',raceErr=false;
 async function raceLoad(){const k=stkDoc().log;if(!k||typeof k!=='string')return;try{const r=await fetch(RACE_SRC,{cache:'no-cache'});if(!r.ok)throw 0;const t=(await r.text()).trim();if(t===raceRaw)return;
  const b=Uint8Array.from(atob(t),c=>c.charCodeAt(0)),key=await crypto.subtle.importKey('raw',Uint8Array.from(k.match(/../g),h=>parseInt(h,16)),'AES-GCM',false,['decrypt']),z=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));
  raceRows=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).json();raceRaw=t;raceErr=false;render()}catch(e){if(!raceRaw&&!raceErr){raceErr=true;render()}}}
 setInterval(()=>{if(!document.hidden)raceLoad()},6e5);
 /* Neue Berichte des RacePulseBot direkt aus Discord, jede Minute (Edge Function, Quelltext: Branch data, functions/results). Leere Adresse = aus. */
-const LIVE_SRC='';let liveRows=[],liveRaw='[]';
+const LIVE_SRC='https://mgmhlpkrrgoawykkmboa.supabase.co/functions/v1/results';let liveRows=[],liveRaw='[]';
 async function liveLoad(){const k=stkDoc().log;if(!LIVE_SRC||typeof k!=='string'||document.hidden)return;try{const r=await fetch(LIVE_SRC,{headers:{'x-key':k}});if(!r.ok)return;const t=await r.text();if(t===liveRaw)return;liveRows=JSON.parse(t);liveRaw=t;render()}catch(_){}}
 setInterval(liveLoad,6e4);document.addEventListener('visibilitychange',liveLoad);
-/* Gleiche Runden, beste und Ø Zeit = gleiches Rennen. Kennt Garage61 es noch nicht, steht der Bericht allein, sobald der Discord-Name einem Fahrer zugeordnet ist. */
-function liveMerge(L){const fresh=[];for(const p of liveRows){const h=p.best&&p.avg?L.filter(r=>r.best&&r.n===p.n&&Math.abs(r.best-p.best)<.0015&&Math.abs(r.avg-p.avg)<.0015):[];if(h.length===1)h[0].x={...h[0].x,...p};else if(!h.length)fresh.push(p)}
- const who={};for(const r of L)if(r.x?.u)who[r.x.u]=r.d;for(const p of fresh)if(p.u&&who[p.u]&&p.at)L.push({...p,d:who[p.u],at:new Date(p.at*1e3).toISOString(),x:p})}
+/* Gleiche Subsession und gleicher Fahrer = gleiches Rennen. Wer hinter dem Discord-Namen (u) steht, ergibt sich aus dem ersten Rennen, in dem Runden und Ø nur zu einem Fahrer passen (wie in cards.py).
+   Hat Garage61 das Rennen noch nicht, steht der Bericht allein. Das iRating vor dem Rennen kommt aus dem Bericht, weil Garage61 nachhinkt. */
+function liveMerge(L){const who={};for(const r of L)if(r.x?.u)who[r.x.u]=r.d;const same=p=>L.filter(r=>r.sub&&r.sub==p.sub);
+ for(const p of liveRows){const f=same(p).filter(r=>r.avg&&p.avg&&p.n>1&&r.n===p.n&&Math.abs(r.avg-p.avg)<.01);if(p.u&&f.length===1)who[p.u]??=f[0].d}
+ for(const p of liveRows){const d=who[p.u],r=d&&same(p).find(r=>r.d===d);if(r)r.x={...r.x,...p};else if(d&&p.sub&&p.at)L.push({...p,d,at:new Date(p.at*1e3).toISOString(),x:p})}
+ for(const r of L)if(r.x?.ir)r.ir=r.x.ir}
 const RD=[['st','Startplatz'],['fi','Zielplatz'],['dir','iR-Änderung'],['dsr','SR-Änderung'],['pts','Punkte'],['sp','Split'],['spn','von Splits'],['sof','SoF'],['ent','Starter'],['led','Runden geführt'],['inc','Incidents'],['nr','Startnummer']];
 const SC_CAR=/GT3|GT4|GTP|GTE|LMP|TCR|ARX-06|M Hybrid|499P|963|V-Series/i;
 /* iR-Änderung = Wert vor dem nächsten gewerteten Rennen im selben Auto (oder beide Sports Car) minus Wert vor diesem Rennen.
@@ -1478,7 +1481,7 @@ function raceDash(){const L=races();return `<div class="row" style="margin:6px 0
 let raceD='',raceS='',raceN=60;
 function vRaces(){const all=races(),ks=[...new Set(all.map(r=>seasonKey(irWeek(new Date(r.at)))))],L=all.filter(r=>(!raceD||r.d===raceD)&&(!raceS||seasonKey(irWeek(new Date(r.at)))===raceS));
  return `<p style="margin:0 0 10px"><a href="#dashboard">← Dashboard</a></p><div class="row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px"><h2 class="tsh">Alle Rennen</h2><div class="sp row" style="gap:8px;flex-wrap:wrap"><select data-rf="d" aria-label="Fahrer" style="width:auto"><option value="">Alle Fahrer</option>${driverOpts(raceD,active())}</select><select data-rf="s" aria-label="Saison" style="width:auto"><option value="">Alle Saisons</option>${ks.map(k=>`<option value="${k}" ${k===raceS?'selected':''}>${skShort(k)}</option>`).join('')}</select></div></div>
- <div class="card"><p class="small mute" style="margin:0 0 8px">${all.length?`${L.length} Rennen seit 15.09.2026 (26S4), ohne AI. Zeit, Auto, Strecke, Runden und Rundenzeiten kommen aus Garage61. Start, Ziel, Punkte, SR, Split und SoF kennt Garage61 nicht, sie werden aus der Discord-Karte ergänzt. Die iR-Änderung erscheint von selbst nach dem nächsten gewerteten Rennen in derselben Kategorie.`:raceMsg()}</p>
+ <div class="card"><p class="small mute" style="margin:0 0 8px">${all.length?`${L.length} Rennen seit 15.09.2026 (26S4), ohne AI. Zeit, Auto, Strecke, Runden und Rundenzeiten kommen aus Garage61. Start, Ziel, SR, Split, SoF, geführte Runden und Incidents kommen aus den Berichten des RacePulseBot im Discord, für Fahrer, die dort mit <b>/link</b> ihre iRacing-ID eingetragen haben. Fehlende Werte lassen sich von Hand ergänzen. Ohne Bericht erscheint die iR-Änderung nach dem nächsten gewerteten Rennen in derselben Kategorie.`:raceMsg()}</p>
  ${L.length?`<div class="scroll"><table class="stack"><thead><tr><th>Zeit</th><th>Fahrer</th><th>Rennen</th><th>Auto</th><th class="n">Start</th><th class="n">Ziel</th><th class="n">iR</th><th class="n">SR</th><th class="n">Runden</th><th class="n">Beste</th><th class="n">Ø</th><th></th></tr></thead><tbody>${L.slice(0,raceN).map(r=>{const m=r.m;return `<tr><td data-l="Zeit" style="white-space:nowrap">${logTime(r.at)}</td><td data-l="Fahrer">${ddot(r.d)} ${esc(D(r.d).name)}</td><td data-l="Rennen">${esc(r.ev||'Rennen ohne Serie')}<br><small class="mute">${esc(r.tr||'')}${m.sp?` · Split ${m.sp}${m.spn?'/'+m.spn:''}`:''}${m.sof?' · SoF '+int$(m.sof):''}</small></td><td data-l="Auto">${esc(r.car||'')}</td><td data-l="Start" class="n">${m.st??'–'}</td><td data-l="Ziel" class="n">${m.fi??'–'}</td><td data-l="iR" class="n">${raceSign(raceDir(r))}</td><td data-l="SR" class="n">${raceSign(m.dsr??null,2)}</td><td data-l="Runden" class="n">${r.n||'–'}</td><td data-l="Beste" class="n">${lapT(r.best)}</td><td data-l="Ø" class="n">${lapT(r.avg)}</td><td data-l="">${raceMay(r)&&r.sub?`<button type="button" class="s" data-rd="${esc(r.d+':'+r.sub)}">${m.fi?'Ändern':'Ergänzen'}</button>`:''}</td></tr>`}).join('')}</tbody></table></div>${L.length>raceN?`<button type="button" data-rmore style="margin-top:10px">Mehr anzeigen (${L.length-raceN})</button>`:''}`:''}</div>`}
 /* Texterkennung der Karte von iracingreports.com */
 function rdParse(t){t=t.replace(/[ \t]+/g,' ').replace(/[−–]/g,'-');const g=(re,f=x=>+x)=>{const m=re.exec(t);return m?f(m[1]):null},sg=x=>+x.replace(',','.').replace(/\s/g,''),tm=re=>re.exec(t)?.[1].replace(',','.')||null;
@@ -1860,7 +1863,7 @@ render();
  C.use('user').then(async u=>{user=u;if(!u)return;isOwner=!!(await u.isOwner?.());myUid=await u.id?.();const w=await u.can?.('data.write');if(w===false)canWrite=false;
    bindMe();render()}).catch(()=>{});
  db=await C.use('db');if(!db){clearTimeout(timer);$('#view').innerHTML='<div class="bad">Datenbank nicht verfügbar. Bitte bei claude.ai anmelden.</div>';return}
- for(const col of Object.keys(S)){db.collection(col).onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]=Object.assign({id:d.id},d.data());S[col]=o;if(col==='g61'&&!raceRaw)raceLoad();if(!snap.metadata.fromCache){loaded[col]=1;clearTimeout(timer)}
+ for(const col of Object.keys(S)){db.collection(col).onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]=Object.assign({id:d.id},d.data());S[col]=o;if(col==='g61'&&!raceRaw){raceLoad();liveLoad()}if(!snap.metadata.fromCache){loaded[col]=1;clearTimeout(timer)}
    if(col==='drivers')bindMe();render()},err=>{clearTimeout(timer);console.error(col,err)})}
  setInterval(()=>{const r=route();if((r==='dashboard'||r.startsWith('event-'))&&!$('#dlg').open)render()},60000);
 })();
