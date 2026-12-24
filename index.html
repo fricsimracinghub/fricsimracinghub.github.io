@@ -451,10 +451,16 @@ const lnum=(v,n=1)=>v==null?'–':Number(v).toLocaleString('de-DE',{minimumFract
 const ltime=s=>s?Math.floor(s/60)+':'+(s%60).toFixed(3).padStart(6,'0'):'–';
 function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
  const on=LIVE.filter(x=>x.age<=20),off=LIVE.filter(x=>x.age>20);
+ const finish=d=>{if(!d.race)return '';
+  const box=(h,v,t,c='')=>`<div style="margin-top:12px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div class="small mute">${h}</div><b style="display:block;font-size:32px;font-weight:900;line-height:1.15;${c}">${v}</b><div class="small mute">${t}</div></div>`;
+  if(d.togo==null)return box('Nachtanken bis ins Ziel','–','kommt nach der ersten Runde');
+  const left=`noch ${lnum(d.togo)} Runden im Rennen`;
+  return d.add>0?box('Nachtanken bis ins Ziel',lnum(d.add)+' L',left+(d.stops>0?` · ${d.stops} ${d.stops===1?'Stopp':'Stopps'}`:'')):box('Bis ins Ziel',`Reicht (+${lnum(d.rest)} L)`,left,'color:var(--ok)')};
  const card=x=>{const d=x.data,left=d.use?d.fuel/d.use:null,col=left==null?'var(--mute)':left<3?'var(--bad)':left<8?'var(--warn)':'var(--ok)';
   return `<div class="card"><div class="row" style="align-items:flex-start"><div><h3 style="margin:0">${esc(x.name)}</h3><div class="small mute">${esc(d.car)}<br>${esc(d.track)}</div></div><span class="sp small" style="color:var(--ok)">● vor ${Math.max(0,x.age)} s</span></div>
   <div style="margin:10px 0 6px"><b style="font-size:52px;font-weight:900;line-height:1">${lnum(d.fuel)}</b> <span class="mute">Liter im Tank</span></div>
   <div class="bar"><i style="width:${Math.min(100,Math.max(0,(d.pct||0)*100))}%;background:${col}"></i></div>
+  ${finish(d)}
   <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
   <div class="stat"><b>${lnum(d.use,2)}</b><span>Liter pro Runde</span></div><div class="stat"><b style="color:${col}">${lnum(left)}</b><span>Runden reicht es noch</span></div>
   <div class="stat"><b>${d.lap>0?d.lap:'–'}</b><span>Runde</span></div><div class="stat"><b>${d.pos>0?'P'+d.pos:'–'}</b><span>Position</span></div></div>
