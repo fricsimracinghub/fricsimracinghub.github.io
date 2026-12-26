@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from sync import TEAM, get, iso, key, log_key, read_log, write_log
 
 LIMITS = {"ir": (1, 15000), "st": (1, 80), "fi": (1, 80), "dir": (-400, 400), "dsr": (-5, 5), "sp": (1, 200), "spn": (1, 200),
-          "sof": (1, 12000), "ent": (1, 80), "led": (0, 1000), "inc": (0, 200), "len": (1, 1600)}
+          "sof": (1, 12000), "ent": (1, 80), "led": (0, 1000), "inc": (0, 200), "len": (1, 1600), "n": (0, 3000), "avg": (5, 1500)}  # n, avg: laps as iRacing counts them
 
 
 def plain(name):
@@ -45,7 +45,7 @@ def add(log, reports, team=()):
                             "ev": p.get("ev", ""), "car": p.get("car"), "tr": p.get("tr"), "tv": "", "n": p["n"], "best": p.get("best"),
                             "avg": p.get("avg"), "ir": p.get("ir"), "c": 0, "e": 0}
         r["ev"] = r["ev"] or p.get("ev", "")  # Garage61 does not always know the series
-        x = {k: p[k] for k, (low, high) in LIMITS.items() if k in p and low <= p[k] <= high}
+        x = {k: p[k] for k, (low, high) in LIMITS.items() if p.get(k) is not None and low <= p[k] <= high}
         if re.fullmatch(r"[RDCBAP] \d\.\d\d", str(p.get("sr"))):
             x["sr"] = p["sr"]
         r["x"], used = {**r.get("x", {}), **x, "u": p["u"], "at": p["at"]}, used + 1
