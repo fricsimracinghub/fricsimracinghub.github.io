@@ -39,7 +39,8 @@ button.maybe{background:#8a6410;border-color:#c8921a;color:#fff}
 .mvb button{min-width:74px}
 .mvo{margin-top:8px;gap:8px;flex-wrap:wrap}
 .mvo select,.mvo input{flex:1 1 160px;width:auto;min-width:0}
-@media(max-width:760px){.mvr{grid-template-columns:1fr}.mvb button{flex:1;min-height:44px;min-width:0}}.monc{display:flex;gap:3px;margin:4px 0 2px}.monc button{flex:1;min-width:0;padding:0;min-height:28px}
+.sunc .mvr{grid-template-columns:minmax(0,1fr) auto;border:0;padding:8px 0 0}
+@media(max-width:760px){.mvr,.sunc .mvr{grid-template-columns:1fr}.mvb button{flex:1;min-height:44px;min-width:0}}.monc{display:flex;gap:3px;margin:4px 0 2px}.monc button{flex:1;min-width:0;padding:0;min-height:28px}
 button.g{background:none;border-color:transparent;color:var(--mute)}
 label{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
 .scroll{overflow-x:auto}
@@ -573,7 +574,7 @@ function vDash(){const up=upcoming();const yesOf=e=>Object.keys(e.avail||{}).fil
  </div></div>`;
  if(!me)h+=loginCard();
  else if(myVotes)h+=`<div class="warn" style="margin:0 0 14px"><a href="#recruiting">${myVotes} Bewerbung(en) warten auf deine Stimme</a></div>`;
- h+=freeCard();h+=mkCard();h+=raceDash();h+=top5Card();h+=voteBlock(nextTrainingWeek(),true);
+ h+=freeCard();h+=mkCard();h+=raceDash();h+=top5Card();h+=sunCard();h+=voteBlock(nextTrainingWeek(),true);
  const ss=sessionsUp();h+=`<div class="card" style="margin-bottom:14px"><div class="row"><h3 style="margin:0">Geplante Trainings</h3>${chip(ss.length+' anstehend')}</div>${ss.slice(0,8).map(x=>sessRow(x.e,x.k,x.s,true)).join('')||'<p class="mute">Keine Trainings geplant. Im Event unter „Trainingsplan“ eine Session anlegen.</p>'}</div>`;
  h+=`<div class="row" style="margin:6px 0 10px"><h2 style="margin:0">Woche ${isoWeek(new Date()).split('-W')[1]}</h2><a class="sp" href="#weekly">Alle Leaderboards</a></div>`+leaderboards(isoWeek(new Date()));
  h+=`<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Kommende Team-Events</h3>${up.filter(e=>e.team).slice(0,6).map(e=>evRow(e)).join('')||'<p class="mute">Keine.</p>'}</div>
@@ -661,6 +662,13 @@ const vname=id=>{const n=pname(id).split(' ');return active().some(d=>d.id!==id&
 const monWho=(wk,v)=>active().filter(d=>monOf(d.id,wk)===v);
 function monRow(wk){const names=v=>monWho(wk,v).map(d=>`<span class="mvn">${ddot(d.id)} ${esc(vname(d.id))}</span>`).join(' ');const y=monWho(wk,'yes'),n=monWho(wk,'no');const mine=me?monOf(me,wk):'';const past=weekRange(wk)[0]<addD(new Date(),-1);
  return `<div class="row monr">${me&&!past?`<button class="s ${mine==='yes'?'yes':''}" data-act="mon" data-w="${wk}" data-v="yes" aria-pressed="${mine==='yes'}">${mine==='yes'?'✓ Zugesagt':'Zusagen'}</button><button class="s ${mine==='no'?'no':''}" data-act="mon" data-w="${wk}" data-v="no" aria-pressed="${mine==='no'}">${mine==='no'?'✕ Abgesagt':'Absagen'}</button>`:''}<span class="small"><b>${y.length} dabei</b>${y.length?': '+names('yes'):''}</span>${n.length?`<span class="small mute"><b>${n.length} nicht</b>: ${names('no')}</span>`:''}</div>`}
+/* Wöchentliche Frage zum Community-Rennen, jeden Sonntag 19 Uhr: Antwort in splans/<Fahrer>.sun[Datum des Sonntags]. Ab Montag 0 Uhr gilt die Karte für den nächsten Sonntag */
+const sunNext=()=>{const d=new Date();return addD(d,(7-d.getDay())%7)};
+const sunOf=(d,k)=>(S.splans[d]?.sun||{})[k]||'';
+function sunCard(){const d=sunNext(),k=ymd(d),mine=me?sunOf(me,k):'',by=v=>active().filter(x=>sunOf(x.id,k)===v),y=by('yes'),n=by('no'),o=by('');
+ const names=(L,c,t)=>L.length?`<span class="mvw ${c}"><b>${L.length} ${t}</b>${L.map(x=>`<span class="mvn">${ddot(x.id)} ${esc(vname(x.id))}</span>`).join('')}</span>`:'';
+ return `<div class="card sunc" style="margin-bottom:14px"><div class="row"><h3 style="margin:0">Fahrt heute wer beim Schalli mit?</h3>${chip((k===today()?'Heute':'Sonntag '+ddm(d))+' · 19:00 Uhr',k===today()?'r':'')}</div>
+ <div class="mvr"><div class="mvp">${names(y,'y','Ja')}${names(n,'n','Nein')}${names(o,'n','offen')}</div>${me?`<div class="mvb" role="group" aria-label="Fahrt heute wer beim Schalli mit?"><button class="s ${mine==='yes'?'yes':''}" data-act="sun" data-k="${k}" data-v="yes" aria-pressed="${mine==='yes'}">✓ Ja</button><button class="s ${mine==='no'?'no':''}" data-act="sun" data-k="${k}" data-v="no" aria-pressed="${mine==='no'}">✕ Nein</button></div>`:''}</div></div>`}
 function nextTrainingWeek(){const d=new Date();const day=d.getDay();return isoWeek(day===1?d:addD(d,(8-day)%7||7))}
 /* Das Montags-Training bereitet auf die Rennwoche vor, die am Tag danach (Dienstag) beginnt. In der Pause-Woche 13 wird nicht gefahren, dann zählt Woche 1 der nächsten Season. */
 function trainWeek(wk){const [mon]=weekRange(wk);const ir=irWeek(addD(mon,1));return ir.w===13?irWeek(addD(mon,8)):ir}
@@ -1996,6 +2004,7 @@ document.addEventListener('click',async e=>{const go=e.target.closest('[data-go]
  if(act==='wother'){voteOther[a.w]=!voteOther[a.w];document.activeElement?.blur();return render()}
  if(act==='wopt'){const wk=a.w;if(!me)return;const series=val('wSer_'+wk),track=val('wTr_'+wk).trim(),car=val('wCar_'+wk).trim();if(!series)return;const same=weekVote(wk).res.find(r=>(r.o.track===track||r.g?.t===track)&&(r.o.series===series||r.g?.xs.some(x=>x.n===series))&&(!car||car===(r.o.car||r.g?.car||'')));const g=!same&&weekOpts(wk).find(g=>g.t===track&&g.car===car&&g.xs.some(x=>x.n===series));const k=same?same.k:g?g.k:'o'+rid();document.activeElement?.blur();
   const ok=await save('weekly/'+wk,{week:wk,...(same&&!same.virt?{}:{opts:{[k]:{...(same?same.o:g?{series:g.label,track,car}:{series,track,car}),by:me}}}),tv:{[me]:{[k]:'yes'}}},true);if(ok){voteOther[wk]=false;render();toast(same?'Gibt es schon, deine Stimme ist gesetzt':'Option hinzugefügt, deine Stimme ist gesetzt')}return}
+ if(act==='sun'){if(!me)return;return save('splans/'+me,{driver:me,sun:{[a.k]:sunOf(me,a.k)===a.v?'':a.v}},true)}
  if(act==='mon'){if(!me)return;const nx=monOf(me,a.w)===a.v?'':a.v;const ok=await save('splans/'+me,{driver:me,mon:{[a.w]:nx}},true);if(ok)toast(nx==='yes'?'Zugesagt':nx==='no'?'Abgesagt':'Antwort zurückgenommen');return}
  if(act==='wvote'){if(!me)return;const V=weekVote(a.w),r=V.res.find(x=>x.k===a.k);if(!r||V.decided)return;return save('weekly/'+a.w,{week:a.w,...(r.virt?{opts:{[a.k]:{...r.o,by:me}}}:{}),tv:{[me]:{[a.k]:V.of(me,a.k)===a.v?'':a.v}}},true)}
  if(act==='wdecide'){const r=weekVote(a.w).res.find(x=>x.k===a.k);return save('weekly/'+a.w,{week:a.w,...(r?.virt?{opts:{[a.k]:{...r.o,by:me||null}}}:{}),decided:a.k},true)}
