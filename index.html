@@ -574,7 +574,7 @@ function vDash(){const up=upcoming();const yesOf=e=>Object.keys(e.avail||{}).fil
  </div></div>`;
  if(!me)h+=loginCard();
  else if(myVotes)h+=`<div class="warn" style="margin:0 0 14px"><a href="#recruiting">${myVotes} Bewerbung(en) warten auf deine Stimme</a></div>`;
- h+=freeCard();h+=mkCard();h+=raceDash();h+=top5Card();h+=sunCard();h+=voteBlock(nextTrainingWeek(),true);
+ h+=freeCard();h+=mkCard();h+=raceDash();h+=sunCard();h+=voteBlock(nextTrainingWeek(),true);h+=top5Card();
  const ss=sessionsUp();h+=`<div class="card" style="margin-bottom:14px"><div class="row"><h3 style="margin:0">Geplante Trainings</h3>${chip(ss.length+' anstehend')}</div>${ss.slice(0,8).map(x=>sessRow(x.e,x.k,x.s,true)).join('')||'<p class="mute">Keine Trainings geplant. Im Event unter „Trainingsplan“ eine Session anlegen.</p>'}</div>`;
  h+=`<div class="row" style="margin:6px 0 10px"><h2 style="margin:0">Woche ${isoWeek(new Date()).split('-W')[1]}</h2><a class="sp" href="#weekly">Alle Leaderboards</a></div>`+leaderboards(isoWeek(new Date()));
  h+=`<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Kommende Team-Events</h3>${up.filter(e=>e.team).slice(0,6).map(e=>evRow(e)).join('')||'<p class="mute">Keine.</p>'}</div>
