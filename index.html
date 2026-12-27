@@ -1228,11 +1228,15 @@ function tfRanks(){const out={};for(const t of Object.values(S.tests)){const b={
 /* Aktuelles iRating: g.ir kommt aus den Runden des letzten Rennens und ist der Wert VOR diesem Rennen. irAcc = Kontowert aus Garage61, gilt solange der Sync noch denselben Wert (was) meldet. */
 const irG61=g=>g.irAcc?.ir&&(g.ir??null)===(g.irAcc.was??null)?g.irAcc.ir:g.ir||null;
 /* RacePulseBot meldet iRating und SR direkt nach dem Rennen, Garage61 erst beim nächsten Rennen. Ein Bericht zählt, wenn sein iRating VOR dem Rennen genau dem bekannten Wert entspricht.
-   So bleiben Oval- und Formel-Berichte draußen (eigenes iRating). Ohne Garage61-Wert beginnt die Kette beim gespeicherten Profilwert. */
+   So bleiben Oval- und Formel-Berichte draußen (eigenes iRating). Ohne Garage61-Wert beginnt die Kette beim gespeicherten Profilwert.
+   Fehlt ein Bericht, schließen spätere Sports-Car-Rennen die Lücke: Garage61 liefert je Rennen das iRating VOR dem Rennen. pre = letzter Vorher-Wert, den Garage61 noch einmal melden kann. */
 let botMem=[];
 function botIr(id){const L=raceBase();if(botMem[0]!==L)botMem=[L,{}];return botMem[1][id]??=(()=>{const g=S.g61?.[id]||{},base=irG61(g)||+D(id)?.irating||null,out={ir:base,src:irG61(g)?'Garage61':''};if(!base)return out;
- const from=irG61(g)&&g.lastRace?.date||'',s0=ymd(seasonStart()),B=L.filter(r=>r.d===id&&r.x?.ir&&r.x.dir!=null).sort((a,b)=>a.at<b.at?-1:1);
- for(const r of B){const day=r.at.slice(0,10);if(day<from||r.x.ir!==out.ir)continue;if(day>=s0)out.first??={ir:r.x.ir,at:day};out.ir+=r.x.dir;out.src='RacePulseBot'}
+ const G=!!irG61(g),from=G&&g.lastRace?.date||'',s0=ymd(seasonStart()),A=L.filter(r=>r.d===id).sort((a,b)=>a.at<b.at?-1:1),B=A.filter(r=>r.x?.ir&&r.x.dir!=null);let pre=G?g.ir:null;
+ const i0=G?A.findLastIndex(r=>r.at.slice(0,10)>=from&&r.ir===g.ir&&SC_ANY.test(r.car)):-1;
+ for(const[i,r]of A.entries()){const day=r.at.slice(0,10),sc=G&&SC_ANY.test(r.car)&&(i0<0?day>from:i>=i0);if(day<from)continue;
+  if(r.x?.ir&&r.x.dir!=null){if(r.x.ir!==out.ir&&!(sc&&r.x.ir!==pre&&Math.abs(r.x.ir-out.ir)<400))continue;if(day>=s0)out.first??={ir:r.x.ir,at:day};pre=r.x.ir;out.ir=pre+r.x.dir;out.src='RacePulseBot'}
+  else if(sc&&r.ir&&r.ir!==pre&&r.ir!==out.ir&&Math.abs(r.ir-out.ir)<400){pre=out.ir=r.ir;out.src='Garage61'}}
  for(const r of B)if(r.x.sr&&r.x.ir+r.x.dir===out.ir)Object.assign(out,{sr:r.x.sr,srAt:r.at.slice(0,10)});return out})()}
 const g61Id=g=>Object.keys(S.g61||{}).find(k=>S.g61[k]===g),irNow=g=>{const id=irG61(g)&&g61Id(g);return id&&D(id)?botIr(id).ir:irG61(g)},irOf=id=>D(id)?botIr(id).ir:null,srOf=id=>botIr(id).sr||D(id)?.sr||'';
 /* iRating im ersten Sports-Car-Rennen der Saison (Garage61 meldet den Wert VOR dem Rennen, also den Saison-Startwert).
