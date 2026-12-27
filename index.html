@@ -1324,7 +1324,7 @@ function seasonBets(k){const now=new Date(),cur=seasonKey(irWeek(now)),st=skStar
  return[mk('races',`Wer fährt ${n} die meisten Rennen?`,'Nur offizielle Rennen mit iRating-Wertung, egal in welcher Kategorie. Quelle: Garage61 und RacePulseBot.',O('races',m?.R||[],x=>run?`jetzt ${x.s0} ${x.s0===1?'offizielles':'offizielle'} Rennen`:`Ø ${Math.round(x.mu)} offizielle Rennen`),miss(m?.R||[],'keine Rennen in Garage61')),
   mk('gain',`Wer gewinnt ${n} am meisten iRating?`,'Es zählt „iR-Gewinn Saison“ (Sports Car).',O('gain',m?.G||[],dn),miss(m?.G||[],'Startwert oder Rennen fehlen')),
   mk('loss',`Wer verliert ${n} am meisten iRating?`,'Es zählt „iR-Gewinn Saison“ (Sports Car).',O('loss',m?.G||[],dn),miss(m?.G||[],'Startwert oder Rennen fehlen')),
-  mk('mile',`Wer knackt ${n} die nächste 1000er-Marke?`,'Gewonnen, sobald das Sports-Car-iRating die Marke bis Saisonende einmal erreicht.',O('mile',(m?.rows||[]).filter(x=>x.ir),x=>`${x.ir} → ${x.tgt}`,x=>x.d.id+':'+x.tgt)),
+  mk('mile',`Wer knackt ${n} die nächste 1000er-Marke?`,'Gewonnen, sobald das Sports-Car-iRating die Marke bis Saisonende einmal erreicht. Wer unter eine Marke fällt, bekommt eine neue Frage: Dann zählt nur, was nach diesem Rennen kommt.',O('mile',(m?.rows||[]).filter(x=>x.ir&&mileOpt(x,k)),x=>{const o=mileOpt(x,k);return `${x.ir} → ${x.tgt}`+(o.at?` · neu, seit ${fd(ymd(new Date(o.at)))} unter ${x.tgt}`:'')},x=>mileOpt(x,k).id)),
   mk('drop',`Wer verliert ${n} mehr als 100 iRating in einem Rennen?`,many+'Es zählt das Sports-Car-iRating aus Garage61 und vom RacePulseBot.'+ab,O('drop',m?.R||[],x=>x.rt.n?`${x.rt.x} von ${x.rt.n} Rennen in 12 Monaten`:''),no),
   mk('wins',`Wer gewinnt ${n} die meisten Rennen?`,'Offizielle Rennen, in Multiclass zählt der Klassensieg.'+TM,O('wins',LK,sh),nl,G),
   mk('poles',`Wer macht ${n} die meisten Pole Positions?`,'Offizielle Rennen, in Multiclass zählt die Klassen-Pole.'+TM,O('poles',LK,sh),nl,G),
@@ -1353,7 +1353,7 @@ function betList(){const now=new Date(),cur=seasonKey(irWeek(now)),nx=skNext(cur
  for(const w of W){const s=new RegExp('^(?:'+BET_KS+')-(\\d{4}S\\d)$').exec(w.b);if(s)ks.add(s[1]);if(w.b.startsWith('quali-'))evs.add(w.b.slice(6))}
  for(const e of Object.values(S.events))if(e.team&&e.type==='special'&&e.date&&new Date(e.date+'T00:00:00')>now&&new Date(e.date+'T00:00:00')-now<120*864e5)evs.add(e.id);
  const L=[...[...ks].sort().reverse().flatMap(seasonBets),...oneBets(),...[...evs].filter(i=>S.events[i]).map(i=>qualiBet(S.events[i])),...customBets()];
- for(const b of L){b.w=W.filter(w=>w.b===b.id);{const q=betRes()[b.id];b.res=q&&(q.void||q.win&&!q.open)?q:null;b.part={...betAuto(b),...q?.win}}b.open=!b.res&&!b.gone&&b.closes>now;for(const w of b.w)if(!b.opts.some(o=>o.id===w.o)){const[di,t]=w.o.split(':');b.opts.push({id:w.o,d:D(di)?di:null,l:D(di)?.name||w.o,p:null,hint:t?'Marke '+t:'',bad:b.kind==='loss'||b.kind==='drop'})}
+ for(const b of L){b.w=W.filter(w=>w.b===b.id);{const q=betRes()[b.id];b.res=q&&(q.void||q.win&&!q.open)?q:null;b.part={...betAuto(b),...q?.win}}b.open=!b.res&&!b.gone&&b.closes>now;for(const w of b.w)if(!b.opts.some(o=>o.id===w.o)){const[di,t]=w.o.split(':');b.opts.push({id:w.o,d:D(di)?di:null,l:D(di)?.name||w.o,p:null,hint:t?'Marke '+t.replace(/:.*/,''):'',bad:b.kind==='loss'||b.kind==='drop'})}
   for(const o of b.opts){if(b.kind==='mile'&&o.p==null&&o.d&&irOf(o.d))o.p=betReach(irOf(o.d),+o.id.split(':')[1],b.end,200);if(o.p==null)continue;o.p0=Math.min(.99,Math.max(.01,o.p));o.p=sgm(lgt(o.p0)+betNet(b.w.filter(w=>w.o===o.id))/BET_B)}}
  return L.filter(b=>b.open||b.w.length||(b.kind==='own'&&!b.res))}
 /* Niemand darf auf den eigenen Misserfolg setzen; wer eine Frage erstellt, setzt die Quote und wettet darum nicht mit. */
@@ -1465,6 +1465,18 @@ let lkMem=[];function betLinked(to){const L=raceBase();if(!to&&lkMem[0]===L)retu
 let rcMem=[];const betRaces=()=>{const L=raceBase();if(rcMem[0]!==L)rcMem=[L,races()];return rcMem[1]};
 /* Start des Rennens, in dem ein Fahrer eine Marke erreicht hat (null = noch nicht). Garage61 zeigt den neuen Wert erst im nächsten Rennen, dann zählt das Rennen davor. */
 function irHit(d,a,z,t){if(irMax(d,a,z)<t)return null;const L=raceBase().filter(r=>r.d===d&&r.ir&&SC_ANY.test(r.car)&&new Date(r.at)<z).sort((x,y)=>x.at.localeCompare(y.at));for(let i=0;i<L.length;i++){if(new Date(L[i].at)<a)continue;if(L[i].x?.dir!=null&&L[i].x.ir+L[i].x.dir>=t)return L[i].at;if(L[i].ir>=t)return(L[i-1]||L[i]).at}return L.at(-1)?.at||new Date().toISOString()}
+/* Verlauf des Sports-Car-iRatings als Liste {at,sub,v}: v ist der Wert nach dem Rennen sub. Ohne Bericht steht er erst im nächsten Rennen und zählt dann für das letzte offizielle davor.
+   Garage61 meldet manchmal noch einmal den Vorher-Wert des letzten Rennens, der zählt nicht. */
+function irSeq(d){const out=[];let pre=null,cur=null,last=null;const add=(r,v)=>{if(v!==cur){out.push({at:r.at,sub:String(r.sub),v});cur=v}};
+ for(const r of betRaces().filter(r=>r.d===d&&r.ir&&SC_ANY.test(r.car)).sort((x,y)=>x.at.localeCompare(y.at))){const v=r.x?.ir??r.ir;if(v!==pre||r.x?.ir){if(last)add(last,v);cur=v;pre=v}if(r.x?.ir&&r.x.dir!=null)add(r,v+r.x.dir);if(r.off||!last)last=r}
+ const now=irOf(d);if(last&&now)add(last,now);return out}
+/* Rennen, in dem ein Fahrer nach dem Zeitpunkt a von mindestens t zuletzt unter t gefallen ist */
+const irFell=(d,a,t)=>{const L=irSeq(d);return L.filter((x,i)=>i&&x.v<t&&L[i-1].v>=t&&new Date(x.at)>=a).pop()||null};
+/* Wie irHit, aber nur Werte nach dem Zeitpunkt a: für Fragen, die unterhalb von t begonnen haben */
+function irSince(d,a,z,t){const L=irSeq(d),h=L.find(x=>new Date(x.at)>a&&new Date(x.at)<z&&x.v>=t);return h?h.at:new Date()<z&&irOf(d)>=t?L.at(-1)?.at||new Date().toISOString():null}
+/* Nächste 1000er-Marke als Antwort „Fahrer:Marke“. War der Fahrer im Zeitraum schon darüber und ist wieder darunter gefallen, ist es eine neue Frage „Fahrer:Marke:Rennen“, die ab diesem Rennen zählt. */
+const mileFrom=k=>BET_LATE[k]?new Date('2026-12-24T00:00:00'):skStart(k);
+function mileOpt(x,k){const a=mileFrom(k),d=x.d.id,z=addD(skStart(k),91);if(new Date()<a||irMax(d,a,z)<x.tgt)return{id:d+':'+x.tgt};const f=irFell(d,a,x.tgt);return f?{id:d+':'+x.tgt+':'+f.sub,at:f.at}:null}
 /* Höchstes bekanntes Sports-Car-iRating im Zeitraum */
 function irMax(d,a,z){const v=Object.entries(S.g61?.[d]?.hist||{}).map(([k,x])=>x?.d?[x.d,+x.ir]:[k,+x]).filter(x=>x[0]>=ymd(a)&&x[0]<ymd(z)).map(x=>x[1]);for(const r of raceBase())if(r.d===d&&r.ir&&SC_ANY.test(r.car)&&new Date(r.at)>=a&&new Date(r.at)<z)v.push(r.ir,r.x?.ir&&r.x.dir!=null?r.x.ir+r.x.dir:0);if(new Date()<z)v.push(irOf(d)||0);return Math.max(0,...v)}
 /* iRating-Änderung einer Saison: Wert vor dem ersten Rennen bis zum Wert nach dem letzten (= vor dem ersten Rennen danach) */
@@ -1480,7 +1492,7 @@ function betAuto(b){if(b.free||b.gone&&b.kind!=='quali'||!betReady())return{};co
  /* Antworten, auf die gesetzt wurde, gibt es auch dann, wenn sie nicht mehr im Angebot sind */
  for(const w of wagers())if(w.b===b.id&&!ids.includes(w.o))ids.push(w.o);
  /* 27S1: Die Wetten gibt es erst seit dem 24.12., frühere Werte zählen nicht. */
- if(b.kind==='mile')for(const o of ids){const[d,t]=o.split(':');set(o,irHit(d,BET_LATE[b.k]?new Date('2026-12-24T00:00:00'):skStart(b.k),b.end,+t))}
+ if(b.kind==='mile')for(const o of ids){const[d,t,sub]=o.split(':'),f=sub&&raceBase().find(r=>r.d===d&&String(r.sub)===sub);if(sub&&!f)continue;set(o,sub?irSince(d,new Date(f.at),b.end,+t):irHit(d,mileFrom(b.k),b.end,+t))}
  else if(b.kind==='drop')for(const d of ids){const v=irDrop(d,b.cnt,b.end);set(d,v,v===null)}
  else if(['tsw','endu','mx5'].includes(b.kind)){const f={tsw:r=>r.x?.sp===1&&r.x.spn>1,endu:r=>!!r.e||r.x?.len>=120,mx5:r=>/MX-5/i.test(r.car)}[b.kind],g=b.kind==='tsw'?()=>true:b.kind==='endu'?r=>!!r.e||!r.n:f;for(const d of ids){if(!lk.has(d)){if(now>=b.closes)out[d]=null}else set(d,first(d,r=>r.x?.fi===1&&f(r)),miss(d,g))}}
  else if(b.kind==='wins'||b.kind==='poles'){for(const d of ids)if(!lk.has(d))out[d]=null;if(!due)return out;const k=b.kind==='wins'?'fi':'st',R=W(),lo=d=>R.filter(r=>r.d===d&&r.x?.[k]===1).length,hi=d=>lo(d)+R.filter(r=>r.d===d&&r.x?.[k]==null&&!(k==='fi'&&r.auto<=0)).length;
@@ -1490,7 +1502,7 @@ function betAuto(b){if(b.free||b.gone&&b.kind!=='quali'||!betReady())return{};co
  else if(b.id==='one-ir9000')set('a',irHit('roli-h09n',skStart('2027S1'),b.end,9001));
  else if(b.id==='one-comeback'){const g=S.g61?.['roli-h09n']||{},late=g.season&&g.season!=='2027S1',h=(g.hAll||0)-(late?g.hSeason||0:0);set('a',raceBase().filter(r=>r.d==='roli-h09n'&&new Date(r.at)<b.end).map(r=>r.at).sort()[0]||h>1421.7&&addD(new Date(g.updated||now),-1).toISOString())}
  else if(b.kind==='own'&&b.auto.t==='top'){if(!due)return out;const v=active().map(d=>[d.id,W().filter(r=>r.d===d.id&&(!b.auto.tr||lapTrack(r.tr)===b.auto.tr)).reduce((n,r)=>n+(+r.n||0),0)]),m=Math.max(...v.map(x=>x[1]));for(const d of ids){const x=v.find(x=>x[0]===d);out[d]=x?m>0&&x[1]===m:null}}
- else if(b.kind==='own'){const{t,n}=b.auto,d=b.d,R=W().filter(r=>r.d===d);if(t==='ir')set('a',irHit(d,b.from,b.end,n));else if(now<b.closes)return out;else if(t==='races')set('a',R.length>=n);else{const f={win:r=>r.x?.fi===1,pod:r=>r.x?.fi<=3,pole:r=>r.x?.st===1}[t],k=R.filter(f).length;set('a',k>=n,k+R.filter(r=>r.x?.[t==='pole'?'st':'fi']==null&&!(t==='win'&&r.auto<=0)).length>=n)}}
+ else if(b.kind==='own'){const{t,n}=b.auto,d=b.d,R=W().filter(r=>r.d===d);if(t==='ir')set('a',irSince(d,b.from,b.end,n));else if(now<b.closes)return out;else if(t==='races')set('a',R.length>=n);else{const f={win:r=>r.x?.fi===1,pod:r=>r.x?.fi<=3,pole:r=>r.x?.st===1}[t],k=R.filter(f).length;set('a',k>=n,k+R.filter(r=>r.x?.[t==='pole'?'st':'fi']==null&&!(t==='win'&&r.auto<=0)).length>=n)}}
  return out}
 /* Schreibt feststehende Ergebnisse einmal fest, sobald ein Team Manager die Seite offen hat. Danach ändern sie sich nicht mehr. */
 let keeping=false;async function betKeep(){if(keeping||!isTM()||document.hidden||!betReady()||!loaded.g61||!loaded.splans)return;keeping=true;try{for(const b of betList()){if(b.res||!b.w.length)continue;const q=betRes()[b.id],win=Object.fromEntries(Object.entries(b.part).filter(([o])=>!(o in(q?.win||{}))));if(!Object.keys(win).length)continue;
