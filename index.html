@@ -665,10 +665,10 @@ function monRow(wk){const names=v=>monWho(wk,v).map(d=>`<span class="mvn">${ddot
 /* Wöchentliche Frage zum Community-Rennen, jeden Sonntag 19 Uhr: Antwort in splans/<Fahrer>.sun[Datum des Sonntags]. Ab Montag 0 Uhr gilt die Karte für den nächsten Sonntag */
 const sunNext=()=>{const d=new Date();return addD(d,(7-d.getDay())%7)};
 const sunOf=(d,k)=>(S.splans[d]?.sun||{})[k]||'';
-function sunCard(){const d=sunNext(),k=ymd(d),mine=me?sunOf(me,k):'',by=v=>active().filter(x=>sunOf(x.id,k)===v),y=by('yes'),n=by('no'),o=by('');
+function sunCard(){const d=sunNext(),k=ymd(d),mine=me?sunOf(me,k):'',by=v=>active().filter(x=>sunOf(x.id,k)===v),y=by('yes'),n=by('no');
  const names=(L,c,t)=>L.length?`<span class="mvw ${c}"><b>${L.length} ${t}</b>${L.map(x=>`<span class="mvn">${ddot(x.id)} ${esc(vname(x.id))}</span>`).join('')}</span>`:'';
  return `<div class="card sunc" style="margin-bottom:14px"><div class="row"><h3 style="margin:0">Fahrt heute wer beim Schalli mit?</h3>${chip((k===today()?'Heute':'Sonntag '+ddm(d))+' · 19:00 Uhr',k===today()?'r':'')}</div>
- <div class="mvr"><div class="mvp">${names(y,'y','Ja')}${names(n,'n','Nein')}${names(o,'n','offen')}</div>${me?`<div class="mvb" role="group" aria-label="Fahrt heute wer beim Schalli mit?"><button class="s ${mine==='yes'?'yes':''}" data-act="sun" data-k="${k}" data-v="yes" aria-pressed="${mine==='yes'}">✓ Ja</button><button class="s ${mine==='no'?'no':''}" data-act="sun" data-k="${k}" data-v="no" aria-pressed="${mine==='no'}">✕ Nein</button></div>`:''}</div></div>`}
+ <div class="mvr"><div class="mvp">${names(y,'y','Ja')}${names(n,'n','Nein')}${y.length+n.length?'':'<span class="small mute">Noch keine Stimme</span>'}</div>${me?`<div class="mvb" role="group" aria-label="Fahrt heute wer beim Schalli mit?"><button class="s ${mine==='yes'?'yes':''}" data-act="sun" data-k="${k}" data-v="yes" aria-pressed="${mine==='yes'}">✓ Ja</button><button class="s ${mine==='no'?'no':''}" data-act="sun" data-k="${k}" data-v="no" aria-pressed="${mine==='no'}">✕ Nein</button></div>`:''}</div></div>`}
 function nextTrainingWeek(){const d=new Date();const day=d.getDay();return isoWeek(day===1?d:addD(d,(8-day)%7||7))}
 /* Das Montags-Training bereitet auf die Rennwoche vor, die am Tag danach (Dienstag) beginnt. In der Pause-Woche 13 wird nicht gefahren, dann zählt Woche 1 der nächsten Season. */
 function trainWeek(wk){const [mon]=weekRange(wk);const ir=irWeek(addD(mon,1));return ir.w===13?irWeek(addD(mon,8)):ir}
