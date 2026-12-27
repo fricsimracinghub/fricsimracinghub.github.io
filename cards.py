@@ -46,8 +46,7 @@ def add(log, reports, team=()):
                             "avg": p.get("avg"), "ir": p.get("ir"), "c": 0, "e": 0}
         r["ev"] = r["ev"] or p.get("ev", "")  # Garage61 does not always know the series
         x = {k: p[k] for k, (low, high) in LIMITS.items() if p.get(k) is not None and low <= p[k] <= high}
-        if re.fullmatch(r"[RDCBAP] \d\.\d\d", str(p.get("sr"))):
-            x["sr"] = p["sr"]
+        x.update({k: p[k] for k in ("sr0", "sr") if re.fullmatch(r"[RDCBAP] \d\.\d\d", str(p.get(k)))})  # license before and after
         r["x"], used = {**r.get("x", {}), **x, "u": p["u"], "at": p["at"]}, used + 1
     return used
 
