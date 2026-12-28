@@ -470,7 +470,7 @@ async function liveTick(){try{if(!window.FRIC||document.hidden||document.body.cl
  if(first)render();else if(route()==='live')$('#view').innerHTML=vLive()}catch(e){console.error(e)}}
 setInterval(liveTick,5000);
 const lnum=(v,n=1)=>v==null?'–':Number(v).toLocaleString('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n});
-const ltime=s=>s?Math.floor(s/60)+':'+(s%60).toFixed(3).padStart(6,'0'):'–';
+const ltime=s=>s>0?Math.floor(s/60)+':'+(s%60).toFixed(3).padStart(6,'0'):'–';
 function histToggle(el){el.open?histOpen.add(el.dataset.k):histOpen.delete(el.dataset.k)}
 function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
  const on=LIVE.filter(x=>x.age<=20),off=LIVE.filter(x=>x.age>20);
