@@ -256,8 +256,13 @@ const data={},subs={},fresh={};let access=[],rev=0,me=null,busy=null;
 const clone=o=>JSON.parse(JSON.stringify(o));
 const emit=c=>(subs[c]||[]).forEach(cb=>cb({docs:Object.entries(data[c]||{}).map(([id,d])=>({id,data:()=>clone(d)})),metadata:{fromCache:false}}));
 async function rpc(f,a){const r=await sb.rpc(f,a);if(r.error)throw r.error;return r.data}
-async function pull(){const s=await rpc('team_snapshot',{p_rev:rev});if(!s.me){if(me)location.reload();return false}me=s.me;
- if(s.docs){rev=s.rev;access=s.access;for(const c in data)data[c]={};for(const x of s.docs)(data[x.c]=data[x.c]||{})[x.id]=x.d;Object.keys(subs).forEach(emit)}return true}
+/* Sparsam: der Server schickt nur Eintraege, deren Pruefwert hier noch fehlt, und nennt die geloeschten */
+const have={};
+async function pull(){const s=await rpc('team_delta',{p_rev:rev,p_have:have});if(!s.me){if(me)location.reload();return false}me=s.me;
+ if(s.docs){rev=s.rev;const ch=new Set();if(JSON.stringify(access)!==JSON.stringify(s.access)){access=s.access;ch.add('drivers')}
+  for(const k of s.gone){const i=k.indexOf('/'),c=k.slice(0,i);if(data[c])delete data[c][k.slice(i+1)];delete have[k];ch.add(c)}
+  for(const x of s.docs){(data[x.c]=data[x.c]||{})[x.id]=x.d;have[x.c+'/'+x.id]=x.h;ch.add(x.c)}
+  ch.forEach(emit)}return true}
 const refresh=()=>busy=(busy||Promise.resolve()).then(pull).catch(e=>console.error(e));
 async function write(c,id,d,op){const r=await rpc('team_write',{p_col:c,p_id:id,p_data:d,p_op:op});
  if(r!=='ok')throw Object.assign(new Error(r),{code:r==='missing'?'invalid_argument':r==='full'?'quota_exceeded':'denied'});await refresh()}
