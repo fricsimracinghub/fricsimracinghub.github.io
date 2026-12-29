@@ -285,6 +285,7 @@ return{
   make:async id=>{fresh[id]=await rpc('team_code',{p_driver:id,p_make:true});await refresh()},
   drop:async id=>{await rpc('team_code',{p_driver:id,p_make:false});delete fresh[id];await refresh()}},
  live:()=>rpc('live_read'),
+ livex:(f,u,e)=>rpc('live_x_read',{p_field:f,p_setup:u,p_event:e}),
  history:()=>rpc('live_history'),
  has:k=>k in FILES,
  download:async k=>{if(!FILES[k])return false;const r=await sb.storage.from('downloads').createSignedUrl(FILES[k],120,{download:true});if(r.error)return false;location.href=r.data.signedUrl;return true},
@@ -466,12 +467,48 @@ addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 let LIVE=null,HIST=[],histAt=0;const histOpen=new Set();
 async function liveTick(){try{if(!window.FRIC||document.hidden||document.body.classList.contains('locked'))return;
  if(LIVE&&route()!=='live')return;const r=await window.FRIC.live();if(!r)return;
- if(Date.now()-histAt>30000){histAt=Date.now();try{HIST=await window.FRIC.history()||[]}catch(e){console.error(e)}}const first=!LIVE;LIVE=r;
+ if(Date.now()-histAt>600000){histAt=Date.now();try{HIST=await window.FRIC.history()||[]}catch(e){console.error(e)}}const first=!LIVE;LIVE=r;
  if(first)render();else if(route()==='live')$('#view').innerHTML=vLive()}catch(e){console.error(e)}}
 setInterval(liveTick,5000);
 const lnum=(v,n=1)=>v==null?'–':Number(v).toLocaleString('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n});
 const ltime=s=>s>0?Math.floor(s/60)+':'+(s%60).toFixed(3).padStart(6,'0'):'–';
 function histToggle(el){el.open?histOpen.add(el.dataset.k):histOpen.delete(el.dataset.k)}
+/* ---------- Test: Zusatzdaten vom Test-Logger. Der Server liefert sie nur Patrick ---------- */
+let LX=null,lxOff=false,lxBusy=false;const LXK={};
+async function lxTick(){if(lxOff||lxBusy||!window.FRIC||document.hidden||document.body.classList.contains('locked')||route()!=='live')return;lxBusy=true;try{
+ const r=await window.FRIC.livex(LXK.field||null,LXK.setup||null,LXK.event||0);if(!r){lxOff=true;return}
+ const old=new Map((LX||[]).map(x=>[x.id,x]));
+ LX=r.map(x=>{const o=old.get(x.id)||{};for(const k of ['field','setup','events'])if(!x[k])x[k]=o[k];
+  if(x.fieldAt&&!(x.fieldAt<=LXK.field))LXK.field=x.fieldAt;if(x.setupAt&&!(x.setupAt<=LXK.setup))LXK.setup=x.setupAt;
+  for(const e of x.events||[])if(e.id>(LXK.event||0))LXK.event=e.id;return x});
+ if(route()==='live')$('#view').innerHTML=vLive()}catch(e){console.error(e)}finally{lxBusy=false}}
+setInterval(lxTick,5000);
+function lxView(){if(!LX)return '';
+ const num=(v,n=1)=>v==null||v===''?'–':lnum(v,n),stat=(v,t)=>`<div class="stat"><b>${v}</b><span>${t}</span></div>`,grid=a=>`<div class="grid g4" style="margin-top:10px">${a.join('')}</div>`;
+ const part=(x,k,title,body)=>{const id='lx|'+x.id+'|'+k;return `<details data-k="${esc(id)}" ${histOpen.has(id)?'open':''} ontoggle="histToggle(this)" style="margin-top:8px;border-top:1px solid var(--line)"><summary style="cursor:pointer;padding:10px 0;min-height:44px"><b>${title}</b></summary>${body}</details>`};
+ const table=(head,rows)=>`<div class="scroll"><table style="white-space:nowrap"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ const flag={green:'Grün',local_yellow:'Gelb',fcy_caution:'Safety Car',one_to_green:'Noch 1 Runde bis Grün'},wet={unknown:'unbekannt',dry:'trocken',mostly_dry:'fast trocken',very_lightly_wet:'leicht feucht',lightly_wet:'feucht',moderately_wet:'nass',very_wet:'sehr nass',extremely_wet:'extrem nass'};
+ const wheels=v=>v?['lf','rf','lr','rr'].map(k=>num(v[k],0)).join(' / '):'–';
+ return LX.filter(x=>x.own&&x.age<43200).map(x=>{const o=x.own,head=`<div class="row"><h3 style="margin:0">Testdaten ${esc(x.name)}</h3><span class="chip">nur für dich</span><span class="sp small mute">vor ${Math.max(0,x.age)} s</span></div>`;
+  const S=o.spar||{},F=o.fuelSave||{},H=o.carHealth||{},P=o.pitLive||{},V=o.pitService||{},T=o.tireStint||{},R=o.raceControl||{},E=x.env||{},U=x.setup;
+  let body=o.inCar?'':`<p class="mute">Nicht im Auto${o.iracingConnected?'':', iRacing ist aus'}.</p>`;
+  if(o.inCar){
+   const col=S.state==='lohnt'?'var(--ok)':S.state==='daten'?'var(--mute)':'var(--ink)';
+   body+=`<b style="display:block;margin-top:12px;font-size:24px;line-height:1.2;color:${col}">${esc(S.text||'–')}</b>`+grid([stat(num(S.targetFuel,2),'Ziel Liter pro Runde'),stat(num(S.useNow,2),'Letzte Runde Liter'),stat(num(S.lossPerLap,2),'Sekunden Verlust je Sparrunde'),stat(`${S.stopsNormal??'–'} / ${S.stopsSave??'–'}`,'Stopps normal / gespart')])
+    +`<p class="small mute" style="margin:8px 0 0">Gemessen: ${S.normalLaps||0} normale und ${S.saveLaps||0} Sparrunden · Zeit je Stopp ${num(S.pitLossSec,0)} s ${S.pitMeasured?'(gemessen)':'(angenommen)'}</p>`
+    +grid([stat(num(o.fuelLevelLiters),'Liter im Tank'),stat(esc(flag[R.flagState]||'–'),'Flagge'),stat(P.inPitStall?'Am Platz':P.onPitRoad?'Boxengasse':'Strecke','Wo'),stat(R.nearestHazardAheadSec==null?'frei':num(R.nearestHazardAheadSec)+' s','Gefahr voraus')])
+    +part(x,'box','Nächster Boxenstopp',grid([stat(V.refuelEnabled?num(V.fuelToAddLiters,0)+' L':'aus','Tanken'),stat(['changeLF','changeRF','changeLR','changeRR'].filter(k=>V[k]).length+' von 4','Reifenwechsel'),stat(V.tireCompound==='wet'?'Regen':'Slick','Mischung'),stat(wheels(V.pressuresKpa),'Druck kPa VL/VR/HL/HR')]))
+    +part(x,'car','Motor, Strafpunkte, Reparatur',grid([stat(num(H.waterTempC,0)+' °C','Wasser'),stat(num(H.oilTempC,0)+' °C','Öl'),stat(`${o.teamIncidents??'–'}${o.incidentLimit?' / '+o.incidentLimit:''}`,'Strafpunkte Team'),stat(num(o.repairTimeRemainSec,0)+' s','Pflichtreparatur')])+(H.waterTempWarning||H.oilPressureWarning||H.fuelPressureWarning||o.hasMeatballFlag?'<p style="color:var(--bad)">Warnung: Motor oder Schaden prüfen</p>':''))
+    +part(x,'tire','Reifen',grid([stat(wheels(T.lastPitMeasuredRemainingPct),'Rest-Profil % beim letzten Wechsel'),stat(T.fittedAtLap??'–','Montiert in Runde'),stat(T.tireSetsRemaining??'–','Sätze übrig'),stat(num(F.liftAndCoastMeters,0)+' m','Gerollt in dieser Runde')]))
+    +(U?part(x,'setup','Setup',grid([stat(num(U.brakeBiasPct),'Bremsbalance %'),stat(`${U.tc1} / ${U.tc2}`,'TC'),stat(U.abs??'–','ABS'),stat(num(U.rearWingDeg),'Flügel')])+`<p class="small mute">${esc(U.setupName||'')}</p>`):'');
+  }
+  if(E.airTempC!=null)body+=part(x,'env','Wetter',grid([stat(num(E.trackTempC)+' °C','Strecke'),stat(num(E.airTempC)+' °C','Luft'),stat(esc(wet[E.trackWetness]||'–'),'Nässe'),stat(num(E.precipitationPct,0)+' %','Regen')]));
+  const ev=x.events||[],laps=ev.filter(e=>e.kind==='lap'),pits=ev.filter(e=>e.kind==='pit');
+  if(laps.length)body+=part(x,'laps','Letzte Runden',table(['Runde','Zeit','Liter','Gerollt s','Zählt'],laps.map(e=>{const d=e.data;return [esc(d.lap),ltime(d.time),num(d.fuel,2),num(d.lift_and_coast_sec),d.is_clean_lap?'ja':'nein']})));
+  if(pits.length)body+=part(x,'pits','Boxenstopps',table(['Runde','Gesamt s','Stand s','Liter','Reifen','Abschleppen'],pits.map(e=>{const d=e.data;return [esc(d.lap_number),num(d.pit_duration_sec),num(d.pit_stall_duration_sec),num(d.fuel_added_liters),d.tires_changed?'neu':'nein',d.was_tow?'ja':'nein']})));
+  const cars=((x.field||{}).cars||[]).slice().sort((a,b)=>a.overallPos-b.overallPos);
+  if(cars.length)body+=part(x,'cars',`Gegner (${cars.length})`,table(['Pos','Nr.','Fahrer','Klasse','Abstand','Davor','Stopps','Stint'],cars.map(c=>[esc(c.overallPos),esc(c.carNumber),esc(c.driverName)+(c.onPitRoad?' <span class="small" style="color:var(--warn)">Box</span>':''),esc(c.className),num(c.gapToLeaderSec),num(c.intervalSec),esc(c.pitStops),esc(c.stintLaps)])));
+  return `<div class="card" style="margin-top:12px">${head}${body}</div>`}).join('')}
 function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
  const on=LIVE.filter(x=>x.age<=20),off=LIVE.filter(x=>x.age>20);
  const finish=d=>{if(!d.race)return '';
@@ -517,6 +554,7 @@ function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
    return `<div class="card" style="margin-top:12px"><div class="row"><h3 style="margin:0">Rangliste ${t.race?'Rennen':'Session'}</h3><span class="mute small">${esc(t.track)} · von ${t.who.map(esc).join(', ')}</span></div><div class="scroll"><table style="margin-top:10px;white-space:nowrap"><thead><tr><th class="n">Pos</th><th class="n">Nr.</th>${car?'<th style="text-align:center">Auto</th>':''}<th>Fahrer</th>${multi?'<th>Klasse</th><th class="n">In Klasse</th>':''}<th class="n">Abstand</th><th class="n">Letzte</th><th class="n">Beste</th><th class="n">Runden</th></tr></thead><tbody>${t.rows.map(r=>`<tr${t.own.has(r[2]+'|'+r[3])?' style="background:#ee2c5233"':''}><td class="n"><b>${esc(r[0])}</b></td><td class="n">${esc(r[2])}</td>${car?`<td>${logo(r[11])}</td>`:''}<td>${esc(r[3])}${r[9]?' <span class="small" style="color:var(--warn)">Box</span>':''}</td>${multi?`<td>${dot(r[4])}</td><td class="n">${esc(r[1])}</td>`:''}<td class="n">${r[5]>0?'+'+lnum(r[5]):'–'}</td><td class="n">${ltime(Number(r[7]))}</td><td class="n">${ltime(Number(r[8]))}</td><td class="n">${esc(r[6])}</td></tr>`).join('')}</tbody></table></div></div>`}).join('')};
  return `<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Live Fuel</h2><span class="mute small">${on.length} im Auto</span><a class="sp" href="logger/FRIC-SimRacing-HUB-Logger.exe" download="FRIC SimRacing HUB Logger Beta.exe"><button type="button" class="p">Logger herunterladen</button></a></div>
  ${on.length?`<div class="grid g3">${on.map(card).join('')}</div>`:'<div class="card mute">Gerade sitzt niemand im Auto.</div>'}
+ ${lxView()}
  ${ranks()}
  ${history(off)}`}
 
