@@ -284,7 +284,7 @@ return{
  codes:{get:id=>fresh[id]||'',has:id=>access.includes(id),
   make:async id=>{fresh[id]=await rpc('team_code',{p_driver:id,p_make:true});await refresh()},
   drop:async id=>{await rpc('team_code',{p_driver:id,p_make:false});delete fresh[id];await refresh()}},
- live:()=>rpc('live_read'),
+ live:stand=>rpc('live_page',{p_stand:stand}),
  status:()=>rpc('live_status'),
  livex:(f,u,e)=>rpc('live_x_read',{p_field:f,p_setup:u,p_event:e}),
  history:()=>rpc('live_history'),
@@ -467,12 +467,14 @@ addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 /* ---------- Live (Logger). Der Server liefert nur freigeschalteten Zugängen etwas, sonst null ---------- */
 let LIVE=null,HIST=[],histAt=0;const histOpen=new Set();
 /* Sparsam: alle 30 s nur fragen, ob jemand faehrt. Geladen wird beim Oeffnen, waehrend einer Fahrt und einmal danach */
-let liveOnNow=0,liveLast=null,liveSeen=null,statusAt=0,liveBusy=false;
+let liveOnNow=0,liveLast=null,liveSeen=null,statusAt=0,liveBusy=false,standAt=0;const STAND={};
 async function liveTick(){if(liveBusy)return;try{if(!window.FRIC||document.hidden||document.body.classList.contains('locked'))return;
  if(LIVE&&route()!=='live'){statusAt=0;return}liveBusy=true;
  const before=liveOnNow;if(Date.now()-statusAt>=30000){const st=await window.FRIC.status();if(!st)return;statusAt=Date.now();liveOnNow=st.on;liveLast=st.last}
  const ended=before>0&&!liveOnNow,changed=liveLast!==liveSeen;if(LIVE&&!liveOnNow&&!ended&&!changed)return;
- const seen=liveLast,r=await window.FRIC.live();if(!r)return;
+ const seen=liveLast,full=!LIVE||Date.now()-standAt>=30000,r=await window.FRIC.live(full);if(!r)return;
+ /* Rangliste nur alle 30 s holen, dazwischen die letzte behalten */
+ if(full)standAt=Date.now();for(const x of r){if(full)STAND[x.id]=x.data.stand;else if(STAND[x.id])x.data.stand=STAND[x.id]}
  if(!LIVE||ended||(!liveOnNow&&changed)||Date.now()-histAt>600000){histAt=Date.now();try{HIST=await window.FRIC.history()||[]}catch(e){console.error(e)}}const first=!LIVE;LIVE=r;liveSeen=seen;
  if(first)render();else if(route()==='live')$('#view').innerHTML=vLive()}catch(e){console.error(e)}finally{liveBusy=false}}
 setInterval(liveTick,5000);
