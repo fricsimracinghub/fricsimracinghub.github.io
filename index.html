@@ -285,6 +285,7 @@ return{
   make:async id=>{fresh[id]=await rpc('team_code',{p_driver:id,p_make:true});await refresh()},
   drop:async id=>{await rpc('team_code',{p_driver:id,p_make:false});delete fresh[id];await refresh()}},
  live:()=>rpc('live_read'),
+ status:()=>rpc('live_status'),
  livex:(f,u,e)=>rpc('live_x_read',{p_field:f,p_setup:u,p_event:e}),
  history:()=>rpc('live_history'),
  has:k=>k in FILES,
@@ -465,18 +466,25 @@ addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 
 /* ---------- Live (Logger). Der Server liefert nur freigeschalteten Zugängen etwas, sonst null ---------- */
 let LIVE=null,HIST=[],histAt=0;const histOpen=new Set();
-async function liveTick(){try{if(!window.FRIC||document.hidden||document.body.classList.contains('locked'))return;
- if(LIVE&&route()!=='live')return;const r=await window.FRIC.live();if(!r)return;
- if(Date.now()-histAt>600000){histAt=Date.now();try{HIST=await window.FRIC.history()||[]}catch(e){console.error(e)}}const first=!LIVE;LIVE=r;
- if(first)render();else if(route()==='live')$('#view').innerHTML=vLive()}catch(e){console.error(e)}}
+/* Sparsam: alle 30 s nur fragen, ob jemand faehrt. Geladen wird beim Oeffnen, waehrend einer Fahrt und einmal danach */
+let liveOnNow=0,liveLast=null,liveSeen=null,statusAt=0,liveBusy=false;
+async function liveTick(){if(liveBusy)return;try{if(!window.FRIC||document.hidden||document.body.classList.contains('locked'))return;
+ if(LIVE&&route()!=='live'){statusAt=0;return}liveBusy=true;
+ const before=liveOnNow;if(Date.now()-statusAt>=30000){const st=await window.FRIC.status();if(!st)return;statusAt=Date.now();liveOnNow=st.on;liveLast=st.last}
+ const ended=before>0&&!liveOnNow,changed=liveLast!==liveSeen;if(LIVE&&!liveOnNow&&!ended&&!changed)return;
+ const seen=liveLast,r=await window.FRIC.live();if(!r)return;
+ if(!LIVE||ended||(!liveOnNow&&changed)||Date.now()-histAt>600000){histAt=Date.now();try{HIST=await window.FRIC.history()||[]}catch(e){console.error(e)}}const first=!LIVE;LIVE=r;liveSeen=seen;
+ if(first)render();else if(route()==='live')$('#view').innerHTML=vLive()}catch(e){console.error(e)}finally{liveBusy=false}}
 setInterval(liveTick,5000);
 const lnum=(v,n=1)=>v==null?'–':Number(v).toLocaleString('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n});
 const ltime=s=>s>0?Math.floor(s/60)+':'+(s%60).toFixed(3).padStart(6,'0'):'–';
 function histToggle(el){el.open?histOpen.add(el.dataset.k):histOpen.delete(el.dataset.k)}
 /* ---------- Test: Zusatzdaten vom Test-Logger. Der Server liefert sie nur Patrick ---------- */
-let LX=null,lxOff=false,lxBusy=false;const LXK={};
-async function lxTick(){if(lxOff||lxBusy||!window.FRIC||document.hidden||document.body.classList.contains('locked')||route()!=='live')return;lxBusy=true;try{
- const r=await window.FRIC.livex(LXK.field||null,LXK.setup||null,LXK.event||0);if(!r){lxOff=true;return}
+let LX=null,lxOff=false,lxBusy=false,lxWas=0;const LXK={};
+async function lxTick(){if(lxOff||lxBusy||!window.FRIC||document.hidden||document.body.classList.contains('locked')||route()!=='live')return;
+ const open=[...histOpen].some(k=>k.startsWith('lx|')&&k.endsWith('|cars'));
+ if(LX&&!liveOnNow&&!lxWas&&!(open&&LX.some(x=>!x.field)))return;lxBusy=true;lxWas=liveOnNow;try{
+ const r=await window.FRIC.livex(!open?'9999-01-01':(LX||[]).some(x=>!x.field)?null:LXK.field||null,LXK.setup||null,LXK.event||0);if(!r){lxOff=true;return}
  const old=new Map((LX||[]).map(x=>[x.id,x]));
  LX=r.map(x=>{const o=old.get(x.id)||{};for(const k of ['field','setup','events'])if(!x[k])x[k]=o[k];
   if(x.fieldAt&&!(x.fieldAt<=LXK.field))LXK.field=x.fieldAt;if(x.setupAt&&!(x.setupAt<=LXK.setup))LXK.setup=x.setupAt;
@@ -507,7 +515,7 @@ function lxView(){if(!LX)return '';
   if(laps.length)body+=part(x,'laps','Letzte Runden',table(['Runde','Zeit','Liter','Gerollt s','Zählt'],laps.map(e=>{const d=e.data;return [esc(d.lap),ltime(d.time),num(d.fuel,2),num(d.lift_and_coast_sec),d.is_clean_lap?'ja':'nein']})));
   if(pits.length)body+=part(x,'pits','Boxenstopps',table(['Runde','Gesamt s','Stand s','Liter','Reifen','Abschleppen'],pits.map(e=>{const d=e.data;return [esc(d.lap_number),num(d.pit_duration_sec),num(d.pit_stall_duration_sec),num(d.fuel_added_liters),d.tires_changed?'neu':'nein',d.was_tow?'ja':'nein']})));
   const cars=((x.field||{}).cars||[]).slice().sort((a,b)=>a.overallPos-b.overallPos);
-  if(cars.length)body+=part(x,'cars',`Gegner (${cars.length})`,table(['Pos','Nr.','Fahrer','Klasse','Abstand','Davor','Stopps','Stint'],cars.map(c=>[esc(c.overallPos),esc(c.carNumber),esc(c.driverName)+(c.onPitRoad?' <span class="small" style="color:var(--warn)">Box</span>':''),esc(c.className),num(c.gapToLeaderSec),num(c.intervalSec),esc(c.pitStops),esc(c.stintLaps)])));
+  body+=part(x,'cars',cars.length?`Gegner (${cars.length})`:'Gegner',!cars.length?'<p class="small mute">Lädt …</p>':table(['Pos','Nr.','Fahrer','Klasse','Abstand','Davor','Stopps','Stint'],cars.map(c=>[esc(c.overallPos),esc(c.carNumber),esc(c.driverName)+(c.onPitRoad?' <span class="small" style="color:var(--warn)">Box</span>':''),esc(c.className),num(c.gapToLeaderSec),num(c.intervalSec),esc(c.pitStops),esc(c.stintLaps)])));
   return `<div class="card" style="margin-top:12px">${head}${body}</div>`}).join('')}
 function vLive(){if(!LIVE)return '<div class="card mute">Lade…</div>';
  const on=LIVE.filter(x=>x.age<=20),off=LIVE.filter(x=>x.age>20);
