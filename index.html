@@ -298,7 +298,7 @@ return{
  codes:{get:id=>fresh[id]||'',has:id=>access.includes(id),
   make:async id=>{fresh[id]=await rpc('team_code',{p_driver:id,p_make:true});await refresh()},
   drop:async id=>{await rpc('team_code',{p_driver:id,p_make:false});delete fresh[id];await refresh()}},
- live:stand=>rpc('live_page',{p_stand:stand}),
+ live:(stand=true)=>rpc('live_page',{p_stand:stand}),
  status:()=>rpc('live_status'),
  livex:(f,u,e)=>rpc('live_x_read',{p_field:f,p_setup:u,p_event:e}),
  history:()=>rpc('live_history'),
